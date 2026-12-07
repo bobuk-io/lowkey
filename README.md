@@ -184,9 +184,47 @@ Other local commands (prefix each with `lowkeyctl HA`):
 | `wait [label] [--timeout seconds]` | Wait for DOM readiness, optionally for one visible, enabled control with an exact label. Defaults to 10 seconds (1–300). Does not wait for network idle or click. |
 | `fill 'Comment' 'Hello'` | Set a labelled text input or textarea; no password fields. |
 | `select 'Period' 'This month'` | Select an option by display text in a labelled native single-select. |
+| `navigate 'https://homeassistant.local/history'` | Load a URL on the saved origin in the open window without showing, raising or focusing it. |
+| `read [--json] [--timeout seconds]` | Print the open page's visible text, or JSON with its links. Waits until the page has loaded. |
 
 Page commands only work in the saved origin, main document and open shadow roots. `fill` and
 `select` fire input/change events, not a submit; the site's own handlers may save changes.
+
+To read pages from a script, for example a collector that runs in the background:
+
+```sh
+ctl=/Applications/lowkey.app/Contents/Helpers/lowkeyctl
+"$ctl" HA navigate 'https://homeassistant.local/history'
+"$ctl" HA read --json --timeout 20
+```
+
+Like `click`, `navigate` needs an open window, hidden or not. It accepts an absolute HTTP(S) URL
+on the saved origin without credentials; exit status 0 means the load started. The load stays on
+the saved origin: a redirect elsewhere fails with `redirected off site`, a sign-in redirect or HTTP
+password request with `sign-in required`, and a download with `navigation failed`, without opening
+a window or saving a file. `read` and the other page commands then reply with that instead of
+acting on the previous page, until the next `navigate` or a later page. Once the page is shown,
+it behaves as in any lowkey window: a later sign-in redirect opens the sign-in window. The
+window keeps whatever `navigate` loaded, so give scripts their own saved site, with its own
+profile and sign-in, rather than one you browse.
+
+`read` prints the visible text of the main document, then of each open shadow root. With
+`--json` it prints one object; more fields may be added later:
+
+```json
+{"links":[{"href":"https://homeassistant.local/logbook","text":"Logbook"}],"status":200,"text":"…","title":"History","truncated":false,"url":"https://homeassistant.local/history"}
+```
+
+`links` holds up to 10,000 absolute HTTP(S) links in document order, labelled by rendered text
+or `aria-label` (up to 1,000 characters); `status` is the page's HTTP status, left out when
+unknown. Form field values and iframes are not included, and `read` does not scroll, click or
+change the page. Output is limited to 1 MiB: `--json` shortens `text` first, then drops links
+from the end, and sets `truncated`; plain text is cut with a note on stderr.
+
+`read` waits for the page's load event. Content a script loads after it may need
+`wait 'Label'` first. A hidden window's page is hidden to the page itself, like a background
+tab: some web apps pause or render less there. Pages the server sends complete read the same
+in a hidden window.
 
 Window commands: `toggle`, `open`, `hide`, `rewind`, each preceded by one saved alias.
 `lowkeyctl HA rewind` shows HA and navigates back to its configured start URL, not the previous history entry. `open` and

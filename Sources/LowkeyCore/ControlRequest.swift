@@ -26,7 +26,8 @@ public struct ControlRequest: Sendable {
             guard args.allSatisfy({ $0.utf8.count <= 16384 && !$0.utf8.contains(0) }) else { return nil }
             switch verb {
             case .savePDF: guard args.count == 1, args[0].hasPrefix("/"), args[0].lowercased().hasSuffix(".pdf") else { return nil }
-            case .inspect, .status: guard args.isEmpty || args == ["--json"] else { return nil }
+            case .inspect, .status, .read: guard args.isEmpty || args == ["--json"] else { return nil }
+            case .navigate: guard args.count == 1 && !args[0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             case .wait: guard args.isEmpty || (args.count == 1 && !args[0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) else { return nil }
             case .fill, .select: guard args.count == 2 && !args[0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             }

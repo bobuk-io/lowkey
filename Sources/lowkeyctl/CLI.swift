@@ -3,7 +3,7 @@ import BobukCore
 import LowkeyCore
 
 @main struct CLI {
-    static let pageUsage = "\n       lowkeyctl <site-alias> <inspect|status> [--json]\n       lowkeyctl <site-alias> wait [label] [--timeout seconds]\n       lowkeyctl <site-alias> <fill|select> <label> <value>\n       lowkeyctl <site-alias> save-pdf <file.pdf>"
+    static let pageUsage = "\n       lowkeyctl <site-alias> <inspect|status> [--json]\n       lowkeyctl <site-alias> wait [label] [--timeout seconds]\n       lowkeyctl <site-alias> navigate <url>\n       lowkeyctl <site-alias> read [--json] [--timeout seconds]\n       lowkeyctl <site-alias> <fill|select> <label> <value>\n       lowkeyctl <site-alias> save-pdf <file.pdf>"
     static let usage = "Usage: lowkeyctl <site-alias> <toggle|open|hide|rewind>\n       lowkeyctl <site-alias> click \"<button or link label>\"\n       lowkeyctl <site-alias> upload <file> [--field \"<field label>\"]" + pageUsage
 
     static func readUpload(_ path: String, alias: String, field: String?) -> ControlRequest {
@@ -29,7 +29,7 @@ import LowkeyCore
     @MainActor static func main() async {
         var args = Array(CommandLine.arguments.dropFirst())
         var waitSeconds = 10
-        if args.count >= 2, args[1] == "wait", let i = args.dropFirst(2).firstIndex(of: "--timeout") {
+        if args.count >= 2, ["wait", "read"].contains(args[1]), let i = args.dropFirst(2).firstIndex(of: "--timeout") {
             guard i + 2 == args.count, let n = Int(args[i+1]), (1...300).contains(n) else { fail(usage, code: 64) }
             args.removeLast(2); waitSeconds = n
         }
@@ -81,22 +81,28 @@ import LowkeyCore
             }
         }
         var reply = send()
-        if case .page(.wait, _) = request.command {
+        if case .page(let command, _) = request.command, command == .wait || command == .read {
             while reply == "pending" {
-                guard ContinuousClock.now < waitUntil else { fail("wait timed out") }
+                guard ContinuousClock.now < waitUntil else { fail("\(command.rawValue) timed out") }
                 try? await Task.sleep(for: .milliseconds(120))
                 reply = send()
             }
         }
         if reply.hasPrefix("PDF export failed:") { fail(reply) }
         if reply.hasPrefix("output:") { print(reply.dropFirst(7)); return }
+        if reply.hasPrefix("truncated:") {
+            print(reply.dropFirst(10))
+            FileHandle.standardError.write(Data("lowkeyctl: output truncated at 1 MiB\n".utf8))
+            return
+        }
         switch reply {
         case "ok": break
         case "focus":
             if !target.isActive && !target.activate(options: []) { fail("macOS declined activation") }
         case "unknown site": fail("unknown site: \(request.alias)")
         case "inspection too large", "control read only", "multiple select unsupported", "option not found", "ambiguous option",
-             "window not open", "wrong site origin", "label not found", "ambiguous label", "control disabled",
+             "window not open", "wrong site origin", "invalid url", "navigation failed", "sign-in required",
+             "redirected off site", "label not found", "ambiguous label", "control disabled",
              "no file input", "multiple file inputs", "field not found", "ambiguous field", "file type not accepted", "directory input unsupported", "unsupported link", "page unavailable", "page loading", "result unknown": fail(reply)
         default: fail("command rejected by lowkey")
         }
