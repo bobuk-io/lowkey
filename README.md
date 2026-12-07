@@ -40,9 +40,11 @@ keyed by its stable UUID; renaming an alias keeps its profile and geometry.
 | ⌘Q | Quit lowkey and stop all pages |
 
 The window strip is 20 pt high with a 2 pt accent line and back/start/forward controls.
+Settings › Appearance › Save as PDF button (off by default) adds a ⤓ button between start
+and forward that saves the page as PDF, like ⌘⇧S.
 Drag it to move the window; resize normally. View or ⌃⌘F enters system fullscreen.
 ⌘-clicking a site's left control closes it; a normal click hides it. Closing a window
-never clears its cookies. The site's cross changes to a Q-like glyph while ⌘ is held;
+never clears its cookies. The site's cross turns into a Q while ⌘ is held;
 ordinary windows show Q by default.
 
 An alias activates its saved window. A raw URL entered with ⌘L in a saved-site
@@ -101,7 +103,8 @@ automatically. Alias matching ignores case; a stable UUID identifies the profile
 ```
 
 The start origin (scheme, host, port) and extra origins count as internal. Subdomains
-are external unless allowed; `*.example.com` excludes the bare host. Clicked external
+are external unless allowed; `*.example.com` excludes the bare host. `"pdfButton": true` in
+`appearance` turns on the strip's Save as PDF button. Clicked external
 links stay in lowkey or open in the default browser, according to the site's setting.
 Redirects and script navigation are not automatically sent outside, to avoid breaking
 sign-in. Ordinary `target="_blank"` links do not create tabs.

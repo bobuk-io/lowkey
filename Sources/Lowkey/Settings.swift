@@ -327,7 +327,7 @@ struct AppearancePane: View {
                 }
                 LabeledContent("Preview") {
                     HStack(alignment: .top, spacing: 10) {
-                        StripPreview(tokens: tokens)
+                        StripPreview(tokens: tokens, pdfButton: model.draft.appearance.pdfButton)
                         ThemePreview(tokens: tokens)
                     }
                 }
@@ -348,6 +348,14 @@ struct AppearancePane: View {
                 Text("Tint follows the page’s theme color or background on the window strip. Page follows each page’s light or dark background. Light and dark palettes keep their own colors; lowkey never recolors the page.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                Toggle("Save as PDF button", isOn: $model.draft.appearance.pdfButton)
+            } header: {
+                Text("Window strip")
+            } footer: {
+                Text("Adds a button between back and forward that saves the page as PDF, like File › Save as PDF… (⇧⌘S).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .onChange(of: model.draft.appearance.mode) { _, next in
@@ -359,6 +367,7 @@ struct AppearancePane: View {
 
 private struct StripPreview: View {
     let tokens: ThemeTokens
+    var pdfButton = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -366,7 +375,7 @@ private struct StripPreview: View {
             HStack(spacing: 8) {
                 Text("×")
                 Spacer()
-                Text("‹  ⇤  ›")
+                Text(pdfButton ? "‹  ⇤  ⤓  ›" : "‹  ⇤  ›")
             }
             .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(tokens.mutedColor)

@@ -65,21 +65,33 @@ public struct AppearanceConfig: Codable, Equatable, Sendable {
     public var mode: ThemeMode
     public var light: ThemeColors
     public var dark: ThemeColors
+    /// A Save as PDF button between back and forward on site windows. Off by default.
+    public var pdfButton: Bool
 
     public init(mode: ThemeMode = .tint, light: ThemeColors = ThemePreset.amber.colors(dark: false),
-                dark: ThemeColors = ThemePreset.amber.colors(dark: true)) {
+                dark: ThemeColors = ThemePreset.amber.colors(dark: true), pdfButton: Bool = false) {
         self.mode = mode
         self.light = light
         self.dark = dark
+        self.pdfButton = pdfButton
     }
 
-    enum CodingKeys: String, CodingKey { case mode, light, dark }
+    enum CodingKeys: String, CodingKey { case mode, light, dark, pdfButton }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         mode = try c.decodeIfPresent(ThemeMode.self, forKey: .mode) ?? .tint
         light = Self.valid(try c.decodeIfPresent(ThemeColors.self, forKey: .light)) ?? ThemePreset.amber.colors(dark: false)
         dark = Self.valid(try c.decodeIfPresent(ThemeColors.self, forKey: .dark)) ?? ThemePreset.amber.colors(dark: true)
+        pdfButton = try c.decodeIfPresent(Bool.self, forKey: .pdfButton) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(mode, forKey: .mode)
+        try c.encode(light, forKey: .light)
+        try c.encode(dark, forKey: .dark)
+        if pdfButton { try c.encode(pdfButton, forKey: .pdfButton) }
     }
 
     private static func valid(_ colors: ThemeColors?) -> ThemeColors? {

@@ -185,6 +185,16 @@ private let ha = Site(alias: "HA", title: "Home Assistant", startURL: "https://h
         #expect(try Config.load(from: url) == config)
     }
 
+    @Test func pdfButtonIsOffByDefaultAndWrittenOnlyWhenOn() throws {
+        #expect(!Config().appearance.pdfButton)
+        let off = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppearanceConfig())) as? [String: Any]
+        #expect(off?["pdfButton"] == nil)
+        let on = AppearanceConfig(pdfButton: true)
+        let data = try JSONEncoder().encode(on)
+        #expect((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["pdfButton"] as? Bool == true)
+        #expect(try JSONDecoder().decode(AppearanceConfig.self, from: data) == on)
+    }
+
     @Test func invalidThemeColorsFallBack() throws {
         let json = ##"{"appearance":{"mode":"light","light":{"preset":"x","panel":"red","accent":"#000000"}}}"##
         let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))

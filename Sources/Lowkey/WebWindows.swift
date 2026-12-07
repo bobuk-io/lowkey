@@ -135,8 +135,10 @@ enum WindowKind: Equatable {
 
     // MARK: Menu actions (responder chain)
 
+    var canSavePDF: Bool { webView.url != nil && !webView.isLoading }
+
     @objc func lowkeySavePDF(_ sender: Any?) {
-        guard let window else { return }
+        guard let window, canSavePDF else { return }
         PagePDF.chooseDestination(for: webView, in: window)
     }
     @objc func lowkeyReload(_ sender: Any?) { reloadPage() }
@@ -150,7 +152,7 @@ enum WindowKind: Equatable {
 
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(lowkeySavePDF(_:)): webView.url != nil && !webView.isLoading
+        case #selector(lowkeySavePDF(_:)): canSavePDF
         case #selector(lowkeyBack(_:)): webView.canGoBack
         case #selector(lowkeyForward(_:)): webView.canGoForward
         default: true
@@ -328,6 +330,9 @@ enum WindowKind: Equatable {
     private let backButton = StripButton(glyph: .back, label: "Back · ⌘←")
     private let forwardButton = StripButton(glyph: .forward, label: "Forward · ⌘→")
     private let startButton = StripButton(glyph: .start, label: "Open start page · ⇧⌘H")
+    /// Shown when Settings › Appearance › Save as PDF button is on.
+    let pdfButton = StripButton(glyph: .download, label: "Save as PDF · ⇧⌘S")
+    private var themeObserver: NSObjectProtocol?
 
     init(kind: WindowKind, startURL: URL, dataStore: WKWebsiteDataStore, app: AppController) {
         self.kind = kind
@@ -335,7 +340,7 @@ enum WindowKind: Equatable {
         else { placement = nil }
         initialURL = startURL
         let window = LowkeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760),
-                                  trailing: [backButton, startButton, forwardButton])
+                                  trailing: [backButton, startButton, pdfButton, forwardButton])
         window.minSize = NSSize(width: 360, height: 240)
         let webView = WebKitSupport.makeWebView(configuration: WebKitSupport.configuration(dataStore: dataStore))
         super.init(window: window, webView: webView, app: app)
@@ -343,6 +348,11 @@ enum WindowKind: Equatable {
         backButton.onPress = { [weak self] _ in self?.webView.goBack() }
         forwardButton.onPress = { [weak self] _ in self?.webView.goForward() }
         startButton.onPress = { [weak self] _ in self?.goToStart() }
+        pdfButton.onPress = { [weak self] _ in self?.lowkeySavePDF(nil) }
+        pdfButton.isHidden = !ThemeCenter.shared.appearance.pdfButton
+        themeObserver = NotificationCenter.default.addObserver(forName: ThemeCenter.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pdfButton.isHidden = !ThemeCenter.shared.appearance.pdfButton }
+        }
 
         if let placement {
             placement.restore(window)
@@ -448,6 +458,7 @@ enum WindowKind: Equatable {
         super.updateChrome()
         backButton.isEnabled = webView.canGoBack
         forwardButton.isEnabled = webView.canGoForward
+        pdfButton.isEnabled = canSavePDF
     }
 
     override func intercept(_ action: WKNavigationAction, url: URL) -> Bool {

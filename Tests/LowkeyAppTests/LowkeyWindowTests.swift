@@ -18,6 +18,7 @@ import BobukUI
         _ = NSApplication.shared
         return LowkeyWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 120),
                             trailing: [StripButton(glyph: .back, label: "Back"), StripButton(glyph: .start, label: "Start"),
+                                       StripButton(glyph: .download, label: "Save as PDF"),
                                        StripButton(glyph: .forward, label: "Forward")])
     }
 
@@ -74,6 +75,29 @@ import BobukUI
         #expect(window.title == "lowkey Settings")
     }
 
+    @Test func pdfButtonSitsBetweenBackAndForwardWhenTurnedOn() throws {
+        _ = NSApplication.shared
+        let saved = ThemeCenter.shared.appearance
+        defer { ThemeCenter.shared.appearance = saved }
+        ThemeCenter.shared.appearance.pdfButton = false
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = AppController(store: Store(configURL: root.appendingPathComponent("config.json")))
+        let browser = BrowserWindowController(kind: .ordinary, startURL: URL(string: "http://127.0.0.1:1/")!,
+                                              dataStore: .nonPersistent(), app: app)
+        defer { browser.close() }
+        let window = try #require(browser.window as? LowkeyWindow)
+        let glyphs = window.strip.trailing.map(\.glyph)
+        let pdf = try #require(glyphs.firstIndex(of: .download))
+        #expect(glyphs.firstIndex(of: .back)! < pdf && pdf < glyphs.firstIndex(of: .forward)!)
+        #expect(browser.pdfButton.isHidden)
+        #expect(!browser.pdfButton.isEnabled) // Nothing loaded yet.
+        ThemeCenter.shared.appearance.pdfButton = true
+        #expect(!browser.pdfButton.isHidden)
+        ThemeCenter.shared.appearance.pdfButton = false
+        #expect(browser.pdfButton.isHidden)
+    }
+
     @Test func addressPanelIsAPrompt() {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -110,6 +134,7 @@ import BobukUI
             defer { window.close() }
             window.tint = RGB(r: 0.1, g: 0.2, b: 0.5)
             window.accentBar.progress = 0.4
+            window.closeButton.glyph = .terminate
             try render(window, "lowkey-window-tint.png")
         }
         do {
