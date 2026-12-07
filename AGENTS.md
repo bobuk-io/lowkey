@@ -23,13 +23,15 @@
   NOT the default WebKit store. Never use real accounts or pages for screenshots.
 - Keep pure logic in LowkeyCore. Releases use the shared kit (`Scripts/release/README.md`).
   The app's Deploy makes a release: Developer ID signing, notarization, stapling, local
-  tests, a universal ZIP, checksums, GitHub publication, installation at
-  /Applications/lowkey.app and restart, and landing deployment. No Sparkle or
+  tests, a universal ZIP, checksums, GitHub publication and installation at
+  /Applications/lowkey.app and restart; it does not raise the version, commit or deploy
+  the landing site (that is `cm deploy landing` afterwards). No Sparkle or
   Homebrew support is currently shipped; do not claim it exists.
-- A release is a work Ticket «Release lowkey <version>»: it raises `version.env` (and the
-  Swift version file), writes `docs/releases/v<version>.md` and, when the release needs it, the
-  landing copy (a Ticket in landing). It lands through the Merge train; then the app's Deploy
-  publishes it. Never run `Scripts/release_next.sh`, `Scripts/release.sh`, `Scripts/publish.sh`
+- A release is a work Ticket «Release lowkey <version>»: it writes
+  `docs/releases/v<version>.md`, runs `Scripts/release/prepare.sh` (raises `version.env` and
+  the Swift version file) and, when the release needs it, the landing copy (a Ticket in
+  landing). It lands through the Merge train; then the app's Deploy publishes it, and
+  afterwards `cm deploy landing` publishes the site. Never run `Scripts/release_next.sh`, `Scripts/release.sh`, `Scripts/publish.sh`
   or `Scripts/install.sh` in a Ticket; `Scripts/release/doctor.sh` and the offline
   `Scripts/release/test_kit.sh` are safe checks.
 - A release Ticket includes the landing copy in all three locales (a Ticket in landing, see

@@ -276,12 +276,14 @@ BobukCore's `MessagePortServer`/`MessagePortClient`. Edit shared UI only in
 registered consumers. Release EXTRA_TESTS verifies snapshot hashes and tests the kit.
 
 Releases use the shared kit in `Scripts/release/`, configured by `release.env` and
-`version.env`. Prepare English notes in `docs/releases/v<version>.md` and the landing
-page in all three locales; run `Scripts/release/doctor.sh` with `APP_IDENTITY` and
-`NOTARY_PROFILE`, then `Scripts/release_next.sh`. That command makes a real signed,
-notarized universal release, installs `/Applications/lowkey.app`, restarts it, publishes
-GitHub assets/checksums and deploys the landing site. Test the kit only with the offline
-`Scripts/release/test_kit.sh`; never run publication commands as a check.
+`version.env`. A Release Ticket writes English notes in `docs/releases/v<version>.md`,
+runs `Scripts/release/prepare.sh` (raises the version; no git, no network) and, when needed,
+the landing copy in all three locales. It lands through the Merge train; then the Deploy
+runs `Scripts/release_next.sh` with `APP_IDENTITY` and `NOTARY_PROFILE` (check with
+`Scripts/release/doctor.sh`): a real signed, notarized universal release, GitHub
+assets/checksums, `/Applications/lowkey.app` installed and restarted. It neither raises the
+version nor commits; the site is published afterwards with `cm deploy landing`. Test the kit
+only with the offline `Scripts/release/test_kit.sh`; never run publication commands as a check.
 
 ## Support and removal
 
