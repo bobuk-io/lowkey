@@ -8,23 +8,30 @@
   `io.bobuk.lowkey`; use `io.bobuk` for new identifiers.
 - Repository: `bobuk-io/lowkey`. Never publish browser profiles or website data.
 - Shared UI and infrastructure come from BobukKit (`Vendor/BobukKit`, read-only); read
-  `../BobukKit/README.md` before adding windows, panels, controls, hotkeys, file stores,
-  processes or update code here, and follow `../AGENTS.md`. The release kit in
-  `Scripts/release/` is a managed copy of `../BobukKit/ReleaseKit`; never edit it here.
+  `Vendor/BobukKit/README.md` and `Vendor/BobukKit/COOKBOOK.md` before adding windows, panels,
+  controls, hotkeys, file stores, processes or update code here, and follow the Project rules in
+  your Handoff (the root `AGENTS.md` of the bobuk-io workspace). The release kit in
+  `Scripts/release/` is a managed copy of BobukKit's `ReleaseKit`; never edit it here. A new kit
+  comes in with `Scripts/update_bobukkit.sh`.
 - lowkey windows are `LowkeyWindow` subclasses of BobukKit's `ChromeWindow`; their ⌘W goes
   through lowkey's menu (hide vs close for saved sites), so they keep `closesOnCommandW` off.
-- While `version.env` is below 0.5.0, run `Scripts/run.sh` after verified app changes. It stops running
-  lowkey copies, replaces `/Applications/lowkey.app` with the development build,
-  and starts it without asking again. At 0.5.0 and later, ask before restarting
-  or replacing the installed bundle.
+- Never run `Scripts/run.sh` and never touch `/Applications/lowkey.app`: it replaces the
+  installed app. The Deploy or the person installs it. For manual checks use
+  `LOWKEY_CONFIG=/tmp/...`.
 - Tests and screenshots use temporary configuration and random site UUIDs or
   nonpersistent WebKit stores. `LOWKEY_CONFIG` isolates config and input history,
   NOT the default WebKit store. Never use real accounts or pages for screenshots.
-- Keep pure logic in LowkeyCore. Releases use the shared kit (`Scripts/release/README.md`);
-  `Scripts/release_next.sh` makes a real release. Public binaries require Developer ID
-  signing, notarization, stapling, local tests, a universal ZIP, checksums, GitHub publication, installation at
+- Keep pure logic in LowkeyCore. Releases use the shared kit (`Scripts/release/README.md`).
+  The app's Deploy makes a release: Developer ID signing, notarization, stapling, local
+  tests, a universal ZIP, checksums, GitHub publication, installation at
   /Applications/lowkey.app and restart, and landing deployment. No Sparkle or
   Homebrew support is currently shipped; do not claim it exists.
-- Update the landing site in all three locales when a release needs it. See
-  ../AGENTS.md and ../landing/docs/updating.md. Never announce an unpublished
+- A release is a work Ticket «Release lowkey <version>»: it raises `version.env` (and the
+  Swift version file), writes `docs/releases/v<version>.md` and, when the release needs it, the
+  landing copy (a Ticket in landing). It lands through the Merge train; then the app's Deploy
+  publishes it. Never run `Scripts/release_next.sh`, `Scripts/release.sh`, `Scripts/publish.sh`
+  or `Scripts/install.sh` in a Ticket; `Scripts/release/doctor.sh` and the offline
+  `Scripts/release/test_kit.sh` are safe checks.
+- A release Ticket includes the landing copy in all three locales (a Ticket in landing, see
+  its `docs/updating.md`) when the release needs it. Never announce an unpublished
   binary as available for download.
