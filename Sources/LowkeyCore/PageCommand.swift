@@ -1,6 +1,6 @@
 import Foundation
 
-public enum PageCommand: String, Sendable { case inspect, status, wait, fill, select
+public enum PageCommand: String, Sendable { case inspect, status, wait, fill, select, navigate, read
     case savePDF = "save-pdf" }
 
 public struct WindowStatus: Encodable {

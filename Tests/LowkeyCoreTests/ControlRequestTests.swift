@@ -23,6 +23,21 @@ import LowkeyCore
         }
     }
 
+    @Test(arguments: [["navigate", "https://example.org/news?page=2"], ["read"], ["read", "--json"]])
+    func navigateAndReadRoundTrip(_ arguments: [String]) throws {
+        let request = try #require(ControlRequest(["HA"] + arguments))
+        #expect(request.command == .page(PageCommand(rawValue: arguments[0])!, Array(arguments.dropFirst())))
+        let decoded = try #require(ControlRequest(payload: request.payload))
+        #expect(decoded.command == request.command)
+        #expect(decoded.alias == "HA")
+    }
+
+    @Test(arguments: [["navigate"], ["navigate", ""], ["navigate", "  "], ["navigate", "https://a.org", "https://b.org"],
+                      ["read", "--text"], ["read", "--json", "--json"], ["read", "--timeout", "20"], ["read", "extra"]])
+    func rejectsInvalidNavigateAndRead(_ arguments: [String]) {
+        #expect(ControlRequest(["HA"] + arguments) == nil)
+    }
+
     @Test func uploadRoundTrip() throws {
         let file = Data([0, 255, 10, 0])
         let request = try #require(ControlRequest(alias: "HA", filename: "Файл 1.pdf", bytes: file))

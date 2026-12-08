@@ -45,6 +45,13 @@ if it is enabled. Include the version, macOS version and a minimal local reprodu
   the named file with the caller's permissions and sends its basename and contents;
   lowkey never opens a path from IPC. Selecting a file gives its contents to the
   page, which may upload them even if the form has not been submitted.
+- Local processes can also use `lowkeyctl ALIAS navigate URL` to load any page of the saved
+  origin in an open site window, hidden or not, and `lowkeyctl ALIAS read` to get the page's
+  text, title and links with the site's existing sign-in, without showing the window. A loaded
+  URL can act on the site like a clicked link, for example sign out. Neither command accepts
+  page scripts or selectors; `read` omits form field values. A redirect off the saved origin, a
+  sign-in redirect, a password request or a download during `navigate`'s load ends it without
+  opening a window or saving a file. After that load, the page behaves as in any lowkey window.
 - Closing a window retains cookies. Removing a saved site in Settings requests
   deletion of its website-data profile. Uninstalling the application alone does
   not erase configuration, history or WebKit data.

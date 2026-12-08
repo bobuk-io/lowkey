@@ -137,17 +137,39 @@ import WebKit
                                       minimized: window?.isMiniaturized == true, focused: NSApp.isActive && window?.isKeyWindow == true,
                                       loading: browser?.webView.isLoading == true)
             return "output:" + status.output(json: args == ["--json"])
+        case .page(.navigate, let args):
+            guard args.count == 1 else { return "invalid" }
+            let url: URL
+            switch PageNavigation.target(args[0], site: site) {
+            case .success(let target): url = target
+            case .failure(let refusal): return refusal.rawValue
+            }
+            // Like `click`: an open window, hidden or not, and never shown or activated.
+            guard let browser = siteWindows[site.id] else { return "window not open" }
+            browser.navigate(to: url)
+            return "ok"
+        case .page(.read, let args):
+            guard let browser = siteWindows[site.id] else { return "window not open" }
+            // Never read the previous page.
+            if browser.pendingDocument { return "pending" }
+            if let failure = browser.navigationFailure { return failure.rawValue }
+            return await PageRead.run(view: browser.webView, site: site, json: args == ["--json"],
+                                      status: browser.documentStatus)
         case .page(let command, let args):
             guard let browser = siteWindows[site.id], let url = site.url else { return "window not open" }
             if command == .wait && browser.pendingDocument { return "pending" }
+            // After a failed `navigate`, no page command acts on the page it left behind.
+            if let failure = browser.navigationFailure { return failure.rawValue }
             return await PageControls.run(command, args: args, view: browser.webView, site: url)
         case .click(let label):
             guard let browser = siteWindows[site.id], let url = site.url else { return "window not open" }
             guard !browser.webView.isLoading else { return "page loading" }
+            if let failure = browser.navigationFailure { return failure.rawValue }
             return await PageClick.perform(in: browser.webView, startURL: url, label: label)
         case .upload(let name, let bytes, let field):
             guard let browser = siteWindows[site.id], let url = site.url else { return "window not open" }
             guard !browser.webView.isLoading else { return "page loading" }
+            if let failure = browser.navigationFailure { return failure.rawValue }
             return await PageUpload.attach(in: browser.webView, startURL: url, name: name, bytes: bytes, field: field)
         case .window(let command):
             run(command, on: site, beforeActivation: nil)

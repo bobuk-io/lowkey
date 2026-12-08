@@ -99,10 +99,22 @@ enum WindowKind: Equatable {
 
     func closeButtonPressed(_ flags: NSEvent.ModifierFlags) { window?.close() }
 
-    func load(_ url: URL) {
+    @discardableResult func load(_ url: URL) -> WKNavigation? {
         profileLocation = nil
         failedURL = nil
-        webView.load(URLRequest(url: url))
+        return webView.load(URLRequest(url: url))
+    }
+
+    /// Opens non-web links in other apps; tests replace it.
+    var handOff: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+    /// Pending from this call, so a `read` right after it never sees the previous page.
+    @discardableResult func navigate(to url: URL) -> WKNavigation? {
+        let sameDocument = !provisionalDocument
+            && webView.url.map { PageNavigation.differsOnlyByFragment($0, url) } == true
+        let navigation = load(url)
+        requestedLoad.requested(navigation, target: url, sameDocument: sameDocument)
+        return navigation
     }
 
     /// Reuse this exact web view and its data store, even for a different site's alias or an
@@ -173,12 +185,18 @@ enum WindowKind: Equatable {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        let mainFrame = action.targetFrame?.isMainFrame ?? true
+        let target = action.request.url
+        let decisionHandler: @MainActor @Sendable (WKNavigationActionPolicy) -> Void = { [weak self] policy in
+            if mainFrame { self?.requestedLoad.decided(target, allowed: policy == .allow) }
+            decisionHandler(policy)
+        }
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return decisionHandler(.allow) }
         if scheme != "http" && scheme != "https" {
             if LinkPolicy.isEmbeddedScheme(scheme) { return decisionHandler(.allow) }
             // mailto:, tel:, app links: hand to the registered app.
-            if action.targetFrame?.isMainFrame != false || action.navigationType == .linkActivated {
-                NSWorkspace.shared.open(url)
+            if (mainFrame && !navigationRequested) || action.navigationType == .linkActivated {
+                handOff(url)
             }
             return decisionHandler(.cancel)
         }
@@ -193,8 +211,9 @@ enum WindowKind: Equatable {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+        if response.isForMainFrame { responseStatus = (response.response as? HTTPURLResponse)?.statusCode }
         if response.isForMainFrame && (!response.canShowMIMEType || disposition.lowercased().hasPrefix("attachment")) {
-            decisionHandler(.download)
+            decisionHandler(navigationRequested ? .cancel : .download)
         } else {
             decisionHandler(.allow)
         }
@@ -208,10 +227,26 @@ enum WindowKind: Equatable {
         download.delegate = DownloadManager.shared
     }
 
-    private(set) var pendingDocument = false
+    /// `wait` and `read` reply `pending` until the main-frame load commits or fails.
+    var pendingDocument: Bool { provisionalDocument || requestedLoad.isPending }
+    private var provisionalDocument = false
+    private(set) var requestedLoad = NavigationRequest<WKNavigation>()
+    /// The HTTP status of the committed page, for `read`.
+    private(set) var documentStatus: Int?
+    private var responseStatus: Int?
+    var navigationFailure: PageNavigation.Failure? { requestedLoad.failure }
+    /// `navigate`'s load is in flight: no redirect off the site, sign-in window, password prompt or download.
+    var navigationRequested: Bool { requestedLoad.isGuarded }
+
+    /// Ends `navigate`'s load without its page; false when none is pending.
+    @discardableResult func failRequestedNavigation(_ failure: PageNavigation.Failure) -> Bool {
+        requestedLoad.fail(failure)
+    }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        pendingDocument = true
+        provisionalDocument = true
+        responseStatus = nil
+        requestedLoad.started(navigation)
         pageColorReady = false
         pageAppearanceTask?.cancel()
     }
@@ -221,8 +256,15 @@ enum WindowKind: Equatable {
         schedulePageAppearance()
     }
 
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        provisionalDocument = false
+        requestedLoad.failed(navigation)
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        pendingDocument = false
+        provisionalDocument = false
+        requestedLoad.committed(navigation, web: ["http", "https"].contains(webView.url?.scheme?.lowercased() ?? ""))
+        documentStatus = responseStatus
         profileLocation = nil
         pageColorReady = true
         schedulePageAppearance()
@@ -231,7 +273,8 @@ enum WindowKind: Equatable {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        pendingDocument = false
+        provisionalDocument = false
+        requestedLoad.failed(navigation)
         let error = error as NSError
         if error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled { return }
         // 102: the load turned into a download or was cancelled by policy.
@@ -250,6 +293,11 @@ enum WindowKind: Equatable {
             return completionHandler(.performDefaultHandling, nil)
         }
         guard challenge.previousFailureCount < 3 else { return completionHandler(.cancelAuthenticationChallenge, nil) }
+        // `navigate` never shows a password prompt.
+        if navigationRequested {
+            failRequestedNavigation(.signInRequired)
+            return completionHandler(.cancelAuthenticationChallenge, nil)
+        }
         PageDialogs.credentials(host: challenge.protectionSpace.host, in: window) { credential in
             if let credential { completionHandler(.useCredential, credential) }
             else { completionHandler(.cancelAuthenticationChallenge, nil) }
@@ -257,6 +305,8 @@ enum WindowKind: Equatable {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        provisionalDocument = false
+        requestedLoad.interrupted()
         webView.reload()
     }
 
@@ -464,6 +514,14 @@ enum WindowKind: Equatable {
     override func intercept(_ action: WKNavigationAction, url: URL) -> Bool {
         if super.intercept(action, url: url) { return true }
         guard let site else { return false }
+        // `navigate`'s load stays on the saved origin and never opens a sign-in window.
+        if navigationRequested {
+            switch PageNavigation.step(to: url, site: site) {
+            case .follow: break
+            case .signIn: failRequestedNavigation(.signInRequired); return true
+            case .offSite: failRequestedNavigation(.redirectedOffSite); return true
+            }
+        }
         if AuthProviders.isSignIn(url) && !LinkPolicy.isPartOfSite(url, site: site) {
             openSignIn(action.request)
             return true
