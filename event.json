@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 27,
-  "time": "2026-12-16T23:52:27Z",
+  "seq": 28,
+  "time": "2026-12-16T23:52:32Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 20,140p Sources/Lowkey/PageJS.swift",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"timed out\\|Task\\|cancel\\|deadline\" …",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 3,
+    "call": 4,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 20,140p Sources/Lowkey/PageJS.swift"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"timed out\\|Task\\|cancel\\|deadline\" Sources/Lowkey/ControlPort.swift | head -40; gr…"
   },
   "snapshot": null,
   "tree": "90530ef0f9fcb079915f8d15c05b866b49bc5204",
