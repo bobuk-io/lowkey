@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "seq": 3,
-  "time": "2026-12-16T19:05:32Z",
+  "seq": 4,
+  "time": "2026-12-16T19:06:05Z",
   "session": "pr3js-02-run-498",
   "agent": "cm",
   "branch": "cm/pr3js-02",
   "type": "tool",
-  "summary": "shell python3 - <<'EOF'",
+  "summary": "shell swift test 2>&1 | tail -8",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#02",
     "run": 498,
     "role": "work",
     "turn": 1,
-    "call": 2,
+    "call": 3,
     "tool": "shell",
-    "args": "python3 - <<'EOF'"
+    "args": "swift test 2>&1 | tail -8"
   },
   "snapshot": null,
   "tree": "e7be03c64bc527404359a4c9f35cd4907209da83",
-  "changed": true
+  "changed": false
 }
