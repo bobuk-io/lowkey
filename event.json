@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 21,
-  "time": "2026-12-16T18:36:42Z",
+  "seq": 22,
+  "time": "2026-12-16T18:36:48Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 30,45p Sources/Lowkey/AppDelegate.s…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 88,103p README.md; T=$(mktemp -d /t…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 20,
+    "call": 21,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 30,45p Sources/Lowkey/AppDelegate.swift; sed -n 120,150p Sources/Lowkey/Settings.s…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 88,103p README.md; T=$(mktemp -d /tmp/pr3js.XXXX); echo $T; APP_OUTPUT_DIR=$T Scri…"
   },
   "snapshot": null,
   "tree": "791d6e8eeddcb68536e6b629117920251a611fed",
