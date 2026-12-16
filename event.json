@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 20,
-  "time": "2026-12-16T23:48:21Z",
+  "seq": 21,
+  "time": "2026-12-16T23:49:37Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; rm -rf /tmp/r232-base; git worktree add -q -…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git worktree remove --force /tmp/r232-base; …",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 19,
+    "call": 20,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; rm -rf /tmp/r232-base; git worktree add -q --detach /tmp/r232-base HEAD && cd /tmp/r232-bas…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git worktree remove --force /tmp/r232-base; rm -rf /tmp/r232-load; (swift build -c release …"
   },
   "snapshot": null,
   "tree": "90530ef0f9fcb079915f8d15c05b866b49bc5204",
