@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "seq": 17,
-  "time": "2026-12-16T18:35:03Z",
+  "seq": 18,
+  "time": "2026-12-16T18:36:09Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && python3 - <<'EOF'",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -i '' 's/| \\[Rulexec\\](https:\\/\\/githu…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 16,
+    "call": 17,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && python3 - <<'EOF'"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -i '' 's/| \\[Rulexec\\](https:\\/\\/github.com\\/Rulexec)/| [Alexander Ruliov](https:\\/\\/…"
   },
   "snapshot": null,
-  "tree": "2a64c7bb1e8055f474f48e9fb2015eeb0fd68532",
+  "tree": "791d6e8eeddcb68536e6b629117920251a611fed",
   "changed": true
 }
