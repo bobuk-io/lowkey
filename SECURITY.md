@@ -46,13 +46,18 @@ if it is enabled. Include the version, macOS version and a minimal local reprodu
   the named file with the caller's permissions and sends its basename and contents;
   lowkey never opens a path from IPC. Selecting a file gives its contents to the
   page, which may upload them even if the form has not been submitted.
-- `lowkeyctl ALIAS js` is the one exception: it runs a script that the caller gives, in the page world, with the sign-in of the site. It works only for a site where the user turned on "Allow scripts from lowkeyctl" in Settings. The switch is off by default. The script runs only when the origin of the target frame's document is part of the site. `lowkeyctl ALIAS list-frames` needs the same switch. The alias is not a secret: each local process can use the switch that the user turned on.
+- `lowkeyctl ALIAS js` is the one exception: it runs a script that the caller gives, in
+  the page world, with the sign-in of the site. It works only for a site where the user
+  turned on "Allow scripts from lowkeyctl" in Settings. The switch is off by default. The
+  script runs only when the origin of the target frame's document is part of the site (its
+  start origin or an extra origin). `lowkeyctl ALIAS list-frames` needs the same switch.
+  The alias is not a secret: each local process can use the switch that the user turned on.
 - The script of `lowkeyctl ALIAS js` is not limited by lowkey, and its result is not
   captured for review: `console` output is lost, and `timed out` does not stop the
   script. A script never starts when the time of its call is over: `js` answers `timed out`
-  then.
-  A script that is busy (`while (true) {}`) freezes the page of its frame
-  until the site is closed with ⇧⌘W and opened again. The code is at most 16,384
+  then, or the helper reports `no reply from lowkey` when the call waited behind another
+  script for its full time. A script that is busy (`while (true) {}`) freezes the page of
+  its frame until the site is closed with ⇧⌘W and opened again. The code is at most 16,384
   bytes and the result at most 8,388,608 bytes. Deep links (`lowkey://`) run no
   JavaScript.
 - Local processes can also use `lowkeyctl ALIAS navigate URL` to load any page of the saved

@@ -126,13 +126,13 @@ import WebKit
         }
     }
 
-    /// Unlike a URL open, the CLI request hasn't activated lowkey. Reply only after
-    /// ordering the window so the caller may request activation without raising a stale key window.
     /// The sites that have a script that runs: the id is there from the start of `PageJS.run` until it returns,
     /// also after `timed out`, while the script continues. The flag is for one site: a script of another site
     /// can run in the same time.
     private var scriptRunningSites: Set<UUID> = []
 
+    /// Unlike a URL open, the CLI request hasn't activated lowkey. Reply only after
+    /// ordering the window so the caller may request activation without raising a stale key window.
     func handle(_ request: ControlRequest) async -> String {
         guard let site = store.config.site(alias: request.alias) else { return "unknown site" }
         // `js` calls run one at a time for one site, and the script of a `busy` call never runs: another script
