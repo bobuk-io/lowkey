@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 3,
-  "time": "2026-12-16T23:35:03Z",
+  "seq": 4,
+  "time": "2026-12-16T23:35:06Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell grep -nE \"✘|issue\" \"/Users/bobuk/Library/Application Support/CM/machine/deploy/r7/dist/tests.log\" | head -60",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; cat release.env; grep -rn \"test\" Scripts/rel…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 2,
+    "call": 3,
     "tool": "shell",
-    "args": "grep -nE \"✘|issue\" \"/Users/bobuk/Library/Application Support/CM/machine/deploy/r7/dist/tests.log\" | head -60"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; cat release.env; grep -rn \"test\" Scripts/release/release.sh | head -30; git log --oneline -…"
   },
   "snapshot": null,
   "tree": "be62dc4b1d7fb368562e22cbfb6f20e64f147451",
