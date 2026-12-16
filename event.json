@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 21,
-  "time": "2026-12-16T23:49:37Z",
+  "seq": 22,
+  "time": "2026-12-16T23:49:41Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git worktree remove --force /tmp/r232-base; …",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git status --short; git add -A Tests && git …",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 20,
+    "call": 21,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git worktree remove --force /tmp/r232-base; rm -rf /tmp/r232-load; (swift build -c release …"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git status --short; git add -A Tests && git commit -q -m \"Tests: keep the main actor free a…"
   },
   "snapshot": null,
   "tree": "90530ef0f9fcb079915f8d15c05b866b49bc5204",
