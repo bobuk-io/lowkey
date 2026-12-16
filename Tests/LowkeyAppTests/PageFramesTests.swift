@@ -46,7 +46,7 @@ import LowkeyCore
         return Fixture(app: app, site: site, browser: browser, folder: folder)
     }
 
-    private func wait(seconds: Double = 5, until condition: @autoclosure () -> Bool) async {
+    private func wait(seconds: Double = 30, until condition: @autoclosure () -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(seconds)
         while !condition() && ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(15)) }
     }

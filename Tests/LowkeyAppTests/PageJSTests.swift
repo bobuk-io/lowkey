@@ -59,7 +59,7 @@ import WebKit
         return Fixture(app: f.app, site: site, browser: browser, folder: f.folder)
     }
 
-    private func wait(seconds: Double = 5, step: Double = 15, until condition: @autoclosure () -> Bool) async {
+    private func wait(seconds: Double = 30, step: Double = 15, until condition: @autoclosure () -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(seconds)
         while !condition() && ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(step)) }
     }

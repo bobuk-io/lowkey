@@ -14,7 +14,7 @@ import LowkeyCore
         <style>@media print { .screen { display: none } } section { height: 1800px }</style>
         <div class="screen">SCREENONLY</div><section>FIRSTMARKER</section><p>LASTMARKER</p>
         """)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while view.isLoading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)

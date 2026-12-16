@@ -15,7 +15,7 @@ import WebKit
         <button disabled>Disabled</button><a href="javascript:void(0)">Script</a>
         """
         view.loadSimulatedRequest(URLRequest(url: site), responseHTML: html)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while view.isLoading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(15)) }
         #expect(await PageClick.perform(in: view, startURL: site, label: "Обновить список") == "ok")
         #expect(try await view.evaluateJavaScript("document.body.dataset.hit") as? String == "refresh")

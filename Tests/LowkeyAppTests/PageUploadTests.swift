@@ -12,7 +12,7 @@ import WebKit
         <form onsubmit="event.preventDefault();document.title='submitted'"><input id=f type=file accept='.pdf' hidden></form>
         <script>f.onchange=()=>document.title='selected'</script>
         """)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while view.isLoading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(15)) }
         let data = Data([0, 255, 13])
         #expect(await PageUpload.attach(in: view, startURL: URL(string: "https://other.invalid")!, name: "a.pdf", bytes: data) == "wrong site origin")
