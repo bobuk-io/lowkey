@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 22,
-  "time": "2026-12-16T23:49:41Z",
+  "seq": 23,
+  "time": "2026-12-16T23:49:53Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
-  "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git status --short; git add -A Tests && git …",
+  "type": "turn",
+  "summary": "I fixed the lowkey Deploy failure. The cause was in the tests, not the app. The Deploy runs `swift test` at the same ti…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 21,
-    "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git status --short; git add -A Tests && git commit -q -m \"Tests: keep the main actor free a…"
+    "call": 0,
+    "tool": null,
+    "reply": "## Done\nI fixed the lowkey Deploy failure. The cause was in the tests, not the app. The Deploy runs `swift test` at the same time as the universal release build. Two new tests from PR #3 (`deepResultHasNoLimit` and `deepValuesInTwoBranchesAreNotACycle` in `ScriptOutputTests`) ran on the main thread. They took about 10 s on an idle machine and up to about 60 s beside the build. The page tests run in the same process and wait at most 5 s for a page to load on the main thread. While the main thread was busy they ran out of time, which gave 19 failures across PageJS, PageFrames, PageClick, PageControls, PagePDF, PageUpload and PageRead. Separately, the timing test `aResultFarAboveTheCapStopsTheWriter` measured wall-clock time, and the load pushed it to 13.8 s against a 5 s limit.\n\n## Result\nopen: Tests/LowkeyCoreTests/OwnThreadTests.swift\nopen: Tests/LowkeyCoreTests/OwnThread.swift\nopen: Tests/LowkeyCoreTests/ScriptOutputTests.swift\n\n## Criteria\n- **1. The next deploy passes the test step: met.** I reproduced the Deploy's conditions: the release-style test run (`--scratch-path .build/release-tests`) next to `swift build -c release --arch arm64 --arch x86_64`. With the fix, all 195 tests passed in two runs. The base commit, under the same load, failed (`formCommands` at `PageControlsTests.swift:19`, the 5 s wait).\n- **2. Cause fixed in the Repository: met.** Commit `25d7d16` on `cm/r232-01`.\n\n## Changes\n- **New helper `OwnThread`** (`Tests/LowkeyCoreTests/OwnThread.swift`):\n  - `run` does the work on a new thread with the main thread's 8 MB stack and waits without blocking the main thread.\n  - `cpuTime()` returns the CPU time the current thread has used. Other threads and processes don't change it.\n- **`ScriptOutputTests`:**\n  - The two deep tests now build and release their values inside `OwnThread.run`, so they still test releasing a 100,000-level value on a main-size stack. Their checks run after it returns.\n  - The cap-time test now limits CPU time instead of wall-cl"
   },
   "snapshot": null,
   "tree": "90530ef0f9fcb079915f8d15c05b866b49bc5204",
