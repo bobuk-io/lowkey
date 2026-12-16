@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 6,
-  "time": "2026-12-16T19:06:39Z",
+  "seq": 7,
+  "time": "2026-12-16T19:06:45Z",
   "session": "pr3js-02-run-498",
   "agent": "cm",
   "branch": "cm/pr3js-02",
-  "type": "tool",
-  "summary": "shell git commit -qam \"Tests: give the cap-time and queued-script bounds room for parallel load",
+  "type": "turn",
+  "summary": "I loosened the two timing checks that failed under parallel `swift test` load. Both still prove what they were written …",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#02",
     "run": 498,
     "role": "work",
     "turn": 1,
-    "call": 5,
-    "tool": "shell",
-    "args": "git commit -qam \"Tests: give the cap-time and queued-script bounds room for parallel load"
+    "call": 0,
+    "tool": null,
+    "reply": "## Done\nI loosened the two timing checks that failed under parallel `swift test` load. Both still prove what they were written to prove. Committed as `655072a` on `cm/pr3js-02`.\n\n## Result\nBoth tests now pass in the full run: 192 tests in 29 suites, no failures.\n\n## Criteria\n1. **Met.** In `Tests/LowkeyCoreTests/ScriptOutputTests.swift`, both checks now allow up to 5 s instead of 1 s. 5 s is still far less than writing out the full 10 GB would take, so the test still shows the writer stops early. In the full run the test took 1.356 s for both calls.\n2. **Met.** In `Tests/LowkeyAppTests/PageJSTests.swift`, the lowest allowed `control.elapsed` is now 450 ms instead of 750 ms. That is still more than the 300 ms the script needs, so the call must have waited behind the first script. It now tolerates up to about 450 ms of delay before the second call is sent. The check that it ran after the first script (`control.at >= controlFirst.at`) is still there. The test passed in 2.714 s.\n3. **Met.** `swift build` passes, and the full `swift test` passes twice in a row.\n\n## Changes\n- `ScriptOutputTests.swift`: both limits changed from `.seconds(1)` to `.seconds(5)`. The doc comment now says why: about 0.7 s per call in a debug build.\n- `PageJSTests.swift`: the lower limit changed from 750 ms to 450 ms, with a comment explaining it.\n\n## Verified\n- `swift build`: Build complete.\n- `swift test` (full suite, run twice): \"Test run with 192 tests in 29 suites passed\". The XCTest part has no tests (\"Executed 0 tests, with 0 failures\").\n\n## Gaps\nNone.\n\n## Questions\nNone."
   },
   "snapshot": null,
   "tree": "e7be03c64bc527404359a4c9f35cd4907209da83",
