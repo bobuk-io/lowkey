@@ -10,3 +10,4 @@ GitHub. Thank you!
 
 Numbers are pull requests and issues in [bobuk-io/lowkey](https://github.com/bobuk-io/lowkey).
 When you merge a pull request from someone new, add them here and credit them in the release notes.
+- @Rulexec
