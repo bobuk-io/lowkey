@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 29,
-  "time": "2026-12-16T23:52:33Z",
+  "seq": 30,
+  "time": "2026-12-16T23:53:18Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 1,80p Sources/Lowkey/ControlPort.swif…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 50,70p Vendor/BobukKit/Sources/BobukC…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 5,
+    "call": 6,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 1,80p Sources/Lowkey/ControlPort.swift; sed -n 295,320p Sources/Lowkey/WebWindows.sw…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 50,70p Vendor/BobukKit/Sources/BobukCore/MessagePort.swift; grep -n \"aCallWhoseTimeI…"
   },
   "snapshot": null,
   "tree": "90530ef0f9fcb079915f8d15c05b866b49bc5204",
