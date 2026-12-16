@@ -1,22 +1,23 @@
 {
   "format": 1,
-  "seq": 24,
-  "time": "2026-12-16T23:52:10Z",
+  "seq": 25,
+  "time": "2026-12-16T23:52:15Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
-  "type": "prompt",
-  "summary": "A fresh reviewer read your diff and Report and found these problems:",
+  "type": "tool",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"busy\\|runningScript\\|scriptRunning\\…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 0,
-    "tool": null,
-    "prompt": "A fresh reviewer read your diff and Report and found these problems:\n\n1. [high] (criterion 2) Tests/LowkeyAppTests/PageJSTests.swift:59 (timesOutOnTheScriptPort at line 395): The deploy log records a failure at PageJSTests.swift:395:9 (timesOutOnTheScriptPort: second.reply was \"output:after\" instead of \"busy\") after 2.120s while four PageFramesTests tests passed in 0.059s-0.506s on the main actor. The diff only changes wait(seconds:) from 5 to 30 on line 59 and moves ScriptOutputTests off @MainActor; neither fixes a 2.120s timing race when the main actor was not blocked, and the Worker's Report never mentions or addresses this failure.\n2. [medium] (criterion 1) Tests/LowkeyCoreTests/OwnThreadTests.swift:13-19 (theMainActorAnswersWhileTheBodyWorks): The new test races a 100ms Task.sleep resuming on @MainActor against a 1s Thread.sleep on OwnThread (#expect(answered < ended)). Under the deploy's real CPU contention (universal release build plus parallel @MainActor WebKit tests), any >=900ms delay resuming on @MainActor fails the test instead of using explicit synchronization.\n\nFix each one and run what proves the fix. When a finding is wrong, change nothing for it and write one line under `## Gaps`: `disagree: <number> — <proof: a command and its output, or a quote of the criterion>`. End with one full Report again, with every heading."
+    "call": 1,
+    "tool": "shell",
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"busy\\|runningScript\\|scriptRunning\\|inFlight\" Sources/Lowkey/*.swift | head -40; g…"
   },
   "snapshot": null,
+  "tree": "90530ef0f9fcb079915f8d15c05b866b49bc5204",
   "changed": false
 }
