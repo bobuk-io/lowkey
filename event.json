@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "seq": 33,
-  "time": "2026-12-16T23:54:52Z",
+  "seq": 34,
+  "time": "2026-12-16T23:55:11Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; swift test --skip-build --filter \"aLateMainA…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; python3 - <<'EOF'",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 9,
+    "call": 10,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; swift test --skip-build --filter \"aLateMainActor\" 2>&1 | grep -E \"✘|Test run with|passed\"; …"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; python3 - <<'EOF'"
   },
   "snapshot": null,
-  "tree": "8502a13f3d1ed370270b2ed606f14226ca0d5dc5",
-  "changed": false
+  "tree": "9cafb373da4d2899e7809cda5fff2c554786a4b8",
+  "changed": true
 }
