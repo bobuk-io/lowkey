@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "seq": 19,
-  "time": "2026-12-16T23:46:40Z",
+  "seq": 20,
+  "time": "2026-12-16T23:48:21Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; python3 - <<'EOF'",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; rm -rf /tmp/r232-base; git worktree add -q -…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 18,
+    "call": 19,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; python3 - <<'EOF'"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; rm -rf /tmp/r232-base; git worktree add -q --detach /tmp/r232-base HEAD && cd /tmp/r232-bas…"
   },
   "snapshot": null,
   "tree": "90530ef0f9fcb079915f8d15c05b866b49bc5204",
-  "changed": true
+  "changed": false
 }
