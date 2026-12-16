@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 17,
-  "time": "2026-12-16T23:39:25Z",
+  "seq": 18,
+  "time": "2026-12-16T23:44:16Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; swift test 2>&1 | grep -E \"✘|error:|Test run…",
+  "summary": "shell",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 16,
+    "call": 17,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; swift test 2>&1 | grep -E \"✘|error:|Test run with\" | tail -30"
+    "args": ""
   },
   "snapshot": null,
   "tree": "0d6a2a492ea2969d41d9c43725018730b6a0fc1e",
