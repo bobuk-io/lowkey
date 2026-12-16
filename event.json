@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 23,
-  "time": "2026-12-16T18:36:51Z",
+  "seq": 24,
+  "time": "2026-12-16T18:36:55Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell T=/tmp/pr3js.j0KX; cat > $T/config.json <<EOF",
+  "summary": "shell T=/tmp/pr3js.j0KX; cat > $T/wid.swift <<'EOF'",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 22,
+    "call": 23,
     "tool": "shell",
-    "args": "T=/tmp/pr3js.j0KX; cat > $T/config.json <<EOF"
+    "args": "T=/tmp/pr3js.j0KX; cat > $T/wid.swift <<'EOF'"
   },
   "snapshot": null,
   "tree": "791d6e8eeddcb68536e6b629117920251a611fed",
