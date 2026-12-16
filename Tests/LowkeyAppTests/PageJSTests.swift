@@ -1,0 +1,620 @@
+import AppKit
+import BobukCore
+import LowkeyCore
+import Testing
+import WebKit
+@testable import Lowkey
+
+/// No window is shown, the store is not persistent, the configuration is temporary and the pages are below `.invalid`.
+/// The requests go through `app.handle(_:)`, so the checks of `AppController` are in the tests; the tests of the
+/// time of `js` go through the ports, where the deadline is.
+@MainActor @Suite(.serialized) struct PageJSTests {
+    private typealias Instant = ContinuousClock.Instant
+
+    private nonisolated static let pageURL = URL(string: "https://js-test.invalid/")!
+    private nonisolated static let html = "<meta charset=\"utf-8\"><title>JS</title><script>window.pageVar = 7</script><p>Main</p>"
+        + "<iframe srcdoc='<title>Child</title><p>c</p>'></iframe>"
+
+    @MainActor private struct Fixture {
+        let app: AppController
+        let site: Site
+        let browser: BrowserWindowController
+        let folder: URL
+
+        func cleanUp() {
+            browser.close()
+            NSWindow.removeFrame(usingName: SiteWindowPlacement(siteID: site.id).name)
+            try? FileManager.default.removeItem(at: folder)
+            withExtendedLifetime(app) {}
+        }
+    }
+
+    private func site(alias: String = "JS", startURL: String = "https://js-test.invalid/", optIn: Bool = true) -> Site {
+        Site(alias: alias, startURL: startURL, ctlJsExecutionEnabled: optIn)
+    }
+
+    /// A site window with the opt-in, registered in the app and never shown.
+    private func fixture(site: Site? = nil) throws -> Fixture {
+        let site = site ?? self.site()
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("lowkey-js-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let app = AppController(store: Store(configURL: folder.appendingPathComponent("config.json")))
+        #expect(app.store.update(Config(sites: [site])).isEmpty)
+        let browser = BrowserWindowController(kind: .saved(site.id), startURL: site.url!,
+                                              dataStore: .nonPersistent(), app: app)
+        app.register(browser)
+        return Fixture(app: app, site: site, browser: browser, folder: folder)
+    }
+
+    /// A second site in the app of `f`, on the pattern of `fixture(site:)`: its own window, registered in the
+    /// same app and never shown. lowkey takes one `js` call at a time for each site of an app.
+    private func secondSite(_ site: Site, in f: Fixture) throws -> Fixture {
+        var config = f.app.store.config
+        config.sites.append(site)
+        #expect(f.app.store.update(config).isEmpty)
+        let browser = BrowserWindowController(kind: .saved(site.id), startURL: site.url!,
+                                              dataStore: .nonPersistent(), app: f.app)
+        f.app.register(browser)
+        return Fixture(app: f.app, site: site, browser: browser, folder: f.folder)
+    }
+
+    private func wait(seconds: Double = 5, step: Double = 15, until condition: @autoclosure () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(seconds)
+        while !condition() && ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(step)) }
+    }
+
+    /// Loads `html` at the URL of the site and waits for the load and for `count` registered frames.
+    private func load(_ html: String = PageJSTests.html, in f: Fixture, entries count: Int = 1) async {
+        f.browser.webView.loadSimulatedRequest(URLRequest(url: f.site.url!), responseHTML: html)
+        await wait(until: !f.browser.webView.isLoading)
+        await wait(until: (f.browser.frameRegistry?.entries.count ?? 0) >= count)
+    }
+
+    private func js(_ code: String, _ options: [String] = [], alias: String = "JS", in app: AppController) async -> String {
+        await app.handle(ControlRequest([alias, "js", code] + options)!)
+    }
+
+    private func listFrames(_ options: [String] = [], alias: String = "JS", in app: AppController) async -> String {
+        await app.handle(ControlRequest([alias, "list-frames"] + options)!)
+    }
+
+    /// The main port and the script port of one `ControlPort`.
+    private struct Ports {
+        let port: ControlPort
+        let main: String
+        let script: String
+    }
+
+    private func ports(_ f: Fixture) throws -> Ports {
+        let port = try #require(ControlPort(controller: f.app))
+        return Ports(port: port, main: ControlRequest.portName(pid: getpid()), script: ControlRequest.scriptPortName(pid: getpid()))
+    }
+
+    /// One request to one port, from a task that is not on the main actor: `send` blocks its thread.
+    /// `elapsed` is the time from the send to the reply. With `stamped`, the request carries the time of its
+    /// send, as the helper sets it (`sentUptime`); else it keeps the time it has, or none.
+    private func send(_ request: ControlRequest, stamped: Bool = false, to name: String) async throws -> (reply: String, elapsed: Duration, at: Instant) {
+        try await Task.detached {
+            var request = request
+            let start = ContinuousClock.now
+            if stamped { request.sentUptime = ProcessInfo.processInfo.systemUptime }
+            let reply = try MessagePortClient.send(request.payload, to: name, timeout: 10).get()
+            return (String(decoding: reply, as: UTF8.self), ContinuousClock.now - start, ContinuousClock.now)
+        }.value
+    }
+
+    /// The first script of the two tests of the time that remains: 600 ms, through the script port.
+    private func sendFirstScript(_ p: Ports) async throws -> (reply: String, at: Instant) {
+        let first = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 600))",
+                                    "--timeout", "5000"])!
+        let sent = try await send(first, to: p.script)
+        return (sent.reply, sent.at)
+    }
+
+    /// `js` through `handle` until its reply is not `busy`: the script that ran in the page has ended.
+    private func waitUntilNoScriptRuns(in app: AppController) async -> String {
+        var reply = await js("return window.hits", in: app)
+        for _ in 0..<200 where reply == "busy" {
+            try? await Task.sleep(for: .milliseconds(25))
+            reply = await js("return window.hits", in: app)
+        }
+        return reply
+    }
+
+    @Test func readsAVariableOfThePageWorld() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        #expect(await js("return pageVar", in: f.app) == "output:7")
+        // The script sees the page world, not the isolated world of the probe.
+        #expect(await js("return typeof globalThis.__lowkeyFrameToken", in: f.app) == "output:undefined")
+    }
+
+    @Test func printsEachKindOfResult() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        #expect(await js("return 42", in: f.app) == "output:42")
+        #expect(await js("return 'text'", in: f.app) == "output:text")
+        #expect(await js("return {b: 1, a: 2}", in: f.app) == "output:{\"a\":2,\"b\":1}")
+        #expect(await js("return true", in: f.app) == "output:true")
+        #expect(await js("return null", in: f.app) == "output:")
+        #expect(await js("return [1, 'a', null]", in: f.app) == "output:[1,\"a\",null]")
+        #expect(await js("1 + 1", in: f.app) == "output:")
+        #expect(await js("1 + 1", ["--json"], in: f.app) == "output:{\"result\":null}")
+        #expect(await js("return {a: 1}", ["--json"], in: f.app) == "output:{\"result\":{\"a\":1}}")
+        #expect(await js("return 'it’s'", ["--json"], in: f.app) == "output:{\"result\":\"it’s\"}")
+    }
+
+    @Test func awaitWorksInTwoForms() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        #expect(await js("await new Promise(r => setTimeout(() => r(5), 100))", in: f.app) == "output:")
+        #expect(await js("return await new Promise(r => setTimeout(() => r(6), 100))", in: f.app) == "output:6")
+        #expect(await js("return (async () => 8)()", in: f.app) == "output:8")
+    }
+
+    @Test func reportsScriptErrors() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        #expect(await js("throw new Error('boom')", in: f.app) == "js error: Error: boom")
+        #expect(await js("return Promise.reject(new Error('late'))", in: f.app) == "js error: Error: late")
+        #expect(await js("let x = ;", in: f.app).hasPrefix("js error: SyntaxError"))
+        #expect(await js("throw 'plain'", in: f.app) == "js error: plain")
+        // No line and no column. The app gives the plain reply with `--json` too: the helper makes the envelope.
+        let json = await js("throw new Error('boom')", ["--json"], in: f.app)
+        #expect(json == "js error: Error: boom")
+        #expect(ScriptOutput.error(json) == "{\"error\":\"js error: Error: boom\"}")
+    }
+
+    @Test func refusesResultsThatAreNotJson() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        for code in ["return new Map()", "return function() {}", "return NaN", "return '\\uD800'", "return Infinity",
+                     "const a = {}; a.self = a; return a", "return {d: new Date(0)}", "return Symbol('x')",
+                     "return document.body", "const a = []; a.push(a); return a"] {
+            #expect(await js(code, in: f.app) == "unsupported result type", "code: \(code)")
+            #expect(await js(code, ["--json"], in: f.app) == "unsupported result type", "code: \(code)")
+        }
+        // WebKit changes a nested `Map` to an empty object before Swift sees it (D4).
+        #expect(await js("return {m: new Map()}", in: f.app) == "output:{\"m\":{}}")
+    }
+
+    @Test func refusesAResultAboveTheCap() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        // A string one byte above the cap, an array and an object far above it.
+        let codes = ["return 'a'.repeat(8388609)", "return ['a'.repeat(9000000)]", "return {a: 'a'.repeat(9000000)}"]
+        for code in codes {
+            #expect(await js(code, in: f.app) == "result too large", "code: \(code)")
+            #expect(await js(code, ["--json"], in: f.app) == "result too large", "code: \(code)")
+        }
+    }
+
+    @Test func answersWrongSiteOrigin() async throws {
+        let f = try fixture(site: site(startURL: "https://other.invalid/"))
+        defer { f.cleanUp() }
+        await load(in: f, entries: 0)
+        // The address changed between the probe and the script: the guard of the script answers.
+        let target = try #require(await PageJS.target(0, in: f.browser, site: f.site).target)
+        #expect(await PageJS.execute(code: "return 1", json: false, in: target, browser: f.browser) == "output:1")
+        _ = try await f.browser.webView.evaluateJavaScript("history.replaceState(null, '', '/elsewhere')")
+        #expect(await PageJS.execute(code: "return 1", json: false, in: target, browser: f.browser) == "wrong site origin")
+        #expect(await PageJS.execute(code: "return 1", json: true, in: target, browser: f.browser) == "wrong site origin")
+        // The next call reads the new address and runs.
+        #expect(await js("return location.pathname", in: f.app) == "output:/elsewhere")
+
+        // A page that is not at an origin of the site never reaches the script: the check of the origin answers.
+        // The main frame has the reply of the page commands; a subframe out of the site keeps its own reply.
+        let away = try fixture(site: site(startURL: "https://other.invalid/"))
+        defer { away.cleanUp() }
+        away.browser.webView.loadSimulatedRequest(URLRequest(url: PageJSTests.pageURL),
+                                                  responseHTML: PageJSTests.html + "<iframe src=\"data:text/html,<title>D</title><p>c</p>\"></iframe>")
+        await wait(until: !away.browser.webView.isLoading)
+        await wait(until: (away.browser.frameRegistry?.entries.count ?? 0) >= 3)
+        #expect(await js("return 1", in: away.app) == "wrong site origin")
+        #expect(await js("return 1", ["--json"], in: away.app) == "wrong site origin")
+        #expect(await js("return 1", ["--frame", "2"], in: away.app) == "frame not allowed")
+        // `list-frames` marks both frames.
+        #expect(await listFrames(in: away.app) == "output:0\tjs-test.invalid\tJS [not allowed]\n1\t\tChild [not allowed]\n2\t\tD [not allowed]")
+        let other = await listFrames(["--json"], in: away.app)
+        let objects = try #require(JSONSerialization.jsonObject(with: Data(other.dropFirst(7).utf8)) as? [[String: Any]])
+        #expect(objects.count == 3)
+        #expect(frame(objects[0]) == "0 js-test.invalid https://js-test.invalid JS https://js-test.invalid/ refused")
+        #expect(frame(objects[2]) == "2  ␀ D data:text/html,<title>D</title><p>c</p> refused")
+    }
+
+    @Test func answersTheChecksBeforeTheScript() async throws {
+        let off = try fixture(site: site(optIn: false))
+        defer { off.cleanUp() }
+        #expect(await js("return 1", in: off.app) == "js disabled")
+        #expect(await listFrames(in: off.app) == "js disabled")
+        #expect(await js("return 1", alias: "NOPE", in: off.app) == "unknown site")
+
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        // The window is no longer the window of its site.
+        f.app.windowDidClose(f.browser)
+        #expect(await js("return 1", in: f.app) == "window not open")
+        #expect(await listFrames(in: f.app) == "window not open")
+    }
+
+    /// Like the other page commands (`navigate` and `read` came with 0.1.5): after a failed `navigate`, `js` and
+    /// `list-frames` reply with the failure, and the script does not run on the page that is still there.
+    @Test func answersTheFailureOfANavigateBeforeTheScript() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        #expect(await f.app.handle(ControlRequest(["JS", "navigate", "https://js-test.invalid/next"])!) == "ok")
+        // The load of `navigate` meets a sign-in redirect: the app ends it there.
+        #expect(f.browser.failRequestedNavigation(.signInRequired))
+        #expect(await js("window.__after = 1; return 1", in: f.app) == "sign-in required")
+        #expect(await listFrames(in: f.app) == "sign-in required")
+        // The load of `navigate` ends with its own error; it does not replace the reason.
+        await wait(until: !f.browser.webView.isLoading)
+        #expect(f.browser.navigationFailure == .signInRequired)
+        // A page that loads later ends the failure. The script of the refused call never ran.
+        await load(in: f)
+        #expect(f.browser.navigationFailure == nil)
+        let after = await js("return typeof window.__after", in: f.app)
+        #expect(after == "output:undefined")
+
+        // The switch of the site comes first.
+        let off = try fixture(site: site(optIn: false))
+        defer { off.cleanUp() }
+        #expect(await off.app.handle(ControlRequest(["JS", "navigate", "https://js-test.invalid/next"])!) == "ok")
+        #expect(off.browser.failRequestedNavigation(.signInRequired))
+        #expect(await js("return 1", in: off.app) == "js disabled")
+        #expect(await listFrames(in: off.app) == "js disabled")
+    }
+
+    @Test func answersPageUnavailableWhenTheWindowCloses() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        // A script that never settles, then the window goes away: WebKit ends the evaluation.
+        let never = ControlRequest(["JS", "js", "return new Promise(() => {})", "--timeout", "5000"])!
+        let running = Task { await f.app.handle(never) }
+        try await Task.sleep(for: .milliseconds(200))
+        f.browser.close()
+        #expect(await running.value == "page unavailable")
+    }
+
+    @Test func answersPageLoadingDuringTheMainDocument() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        // A host that was not looked up before: the main document stays in loading for the time of the lookup.
+        // A name that the system already resolved to nothing stays there for a few milliseconds only.
+        let loading = URL(string: "https://\(UUID().uuidString.lowercased()).js-test.invalid/")!
+        f.browser.webView.load(URLRequest(url: loading))
+        await wait(step: 1, until: f.browser.pendingDocument)
+        try #require(f.browser.pendingDocument)
+        #expect(await js("return 1", in: f.app) == "page loading")
+        #expect(await listFrames(in: f.app) == "page loading")
+        #expect(await js("return 1", ["--json"], in: f.app) == "page loading")
+        // When the navigation ends with the error page, the two verbs answer again.
+        await wait(until: !f.browser.pendingDocument)
+        #expect(await listFrames(in: f.app) != "page loading")
+    }
+
+    @Test func runsInASubframe() async throws {
+        let f = try fixture()
+        await load(in: f)
+        // A frame `srcdoc` has the origin of the page, thus it is allowed.
+        #expect(await js("return location.href", ["--frame", "1"], in: f.app) == "output:about:srcdoc")
+        #expect(await js("return document.title", ["--frame", "1"], in: f.app) == "output:Child")
+        #expect(await js("return document.title", ["--frame", "0"], in: f.app) == "output:JS")
+        #expect(await js("return 1", ["--frame", "2"], in: f.app) == "frame not found")
+        // A frame that was removed leaves the registry at the next probe.
+        _ = try await f.browser.webView.evaluateJavaScript("document.querySelector('iframe').remove()")
+        #expect(await js("return 1", ["--frame", "1"], in: f.app) == "frame not found")
+        f.cleanUp()
+
+        let data = try fixture()
+        defer { data.cleanUp() }
+        await load(PageJSTests.html + "<iframe src=\"data:text/html,<title>D</title><p>c</p>\"></iframe>", in: data, entries: 2)
+        // A frame `data:` has the origin `null`.
+        let refused = await js("return 1", ["--frame", "2"], in: data.app)
+        #expect(refused == "frame not allowed")
+        #expect(await js("return 1", ["--frame", "2", "--json"], in: data.app) == "frame not allowed")
+    }
+
+    @Test func listsTheFrames() async throws {
+        let f = try fixture()
+        await load(in: f)
+        #expect(await listFrames(in: f.app) == "output:0\tjs-test.invalid\tJS\n1\t\tChild")
+        let json = await listFrames(["--json"], in: f.app)
+        let objects = try #require(JSONSerialization.jsonObject(with: Data(json.dropFirst(7).utf8)) as? [[String: Any]])
+        #expect(json.hasPrefix("output:["))
+        #expect(objects.count == 2)
+        #expect(frame(objects[0]) == "0 js-test.invalid https://js-test.invalid JS https://js-test.invalid/ allowed")
+        #expect(frame(objects[1]) == "1  https://js-test.invalid Child about:srcdoc allowed")
+        f.cleanUp()
+
+        let data = try fixture()
+        defer { data.cleanUp() }
+        await load(PageJSTests.html + "<iframe src=\"data:text/html,<title>D</title><p>c</p>\"></iframe>", in: data, entries: 2)
+        #expect(await listFrames(in: data.app) == "output:0\tjs-test.invalid\tJS\n1\t\tChild\n2\t\tD [not allowed]")
+        let other = await listFrames(["--json"], in: data.app)
+        let more = try #require(JSONSerialization.jsonObject(with: Data(other.dropFirst(7).utf8)) as? [[String: Any]])
+        #expect(more.count == 3)
+        #expect(frame(more[2]) == "2  ␀ D data:text/html,<title>D</title><p>c</p> refused")
+    }
+
+    /// The six fields of one object of `list-frames --json`, on one line. An empty origin is `␀`.
+    private func frame(_ object: [String: Any]) -> String {
+        let origin = object["origin"] as? String ?? "?"
+        return [object["id"].map { "\($0)" } ?? "?", object["domain"] as? String ?? "?",
+                origin.isEmpty ? "␀" : origin, object["title"] as? String ?? "?", object["url"] as? String ?? "?",
+                object["allowed"] as? Bool == true ? "allowed" : "refused"].joined(separator: " ")
+    }
+
+    @Test func refusesARequestOnTheWrongPort() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        #expect(MessagePortClient.isListening(p.main))
+        #expect(MessagePortClient.isListening(p.script))
+        let script = ControlRequest(["JS", "js", "return 1"])!
+        let list = ControlRequest(["JS", "list-frames"])!
+        #expect(try await send(script, to: p.main).reply == "invalid")
+        #expect(try await send(list, to: p.script).reply == "invalid")
+        // The same requests on their own port work.
+        #expect(try await send(script, to: p.script).reply == "output:1")
+        #expect(try await send(list, to: p.main).reply.hasPrefix("output:"))
+    }
+
+    @Test func timesOutOnTheScriptPort() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        // `--timeout 0` means no limit: the client waits as long as the script needs. Before the script that never
+        // settles: after it, `js` answers `busy` for this window until it closes.
+        let slow = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r('slow'), 300))", "--timeout", "0"])!
+        #expect(slow.clientTimeoutSeconds == 1e12)
+        #expect(try await send(slow, to: p.script).reply == "output:slow")
+        // A script that never settles.
+        let never = ControlRequest(["JS", "js", "return new Promise(() => {})", "--timeout", "200"])!
+        let start = ContinuousClock.now
+        let first = try await send(never, to: p.script)
+        #expect(first.reply == "timed out")
+        #expect(first.at - start >= .milliseconds(200))
+        // The script continues: the next call on the same port is `busy`, at once.
+        let second = try await send(ControlRequest(["JS", "js", "return 'after'"])!, to: p.script)
+        #expect(second.reply == "busy")
+        #expect(second.elapsed < .milliseconds(300))
+        // The fallback of the main port is another one, and the main port answers.
+        let status = ControlRequest(["JS", "status"])!
+        #expect(try await send(status, to: p.main).reply.hasPrefix("output:"))
+    }
+
+    /// The script continues after `timed out`: `js` answers `busy` until it ends, and the script of that call
+    /// does not run. The two calls go through the script port.
+    @Test func answersBusyAfterATimeOut() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        let slow = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 600))",
+                                   "--timeout", "200"])!
+        let first = try await send(slow, to: p.script)
+        #expect(first.reply == "timed out")
+        #expect(first.elapsed >= .milliseconds(200))
+        let second = try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script)
+        #expect(second.reply == "busy")
+        // At once: less than the 400 ms that remain of the first script.
+        #expect(second.elapsed < .milliseconds(300))
+        // The first script ended: `js` answers its result, and the second script never ran.
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
+        #expect(try await send(ControlRequest(["JS", "js", "return 'after'"])!, to: p.script).reply == "output:after")
+    }
+
+    /// A script that continues after its `timed out` makes `busy` for its site only: a `js` of another site of the
+    /// app runs and gives its result. The calls go through the script port.
+    @Test func answersBusyForTheSiteOfTheScriptOnly() async throws {
+        let first = try fixture()
+        defer { first.cleanUp() }
+        let second = try secondSite(site(alias: "TWO", startURL: "https://js-two.invalid/"), in: first)
+        defer { second.cleanUp() }
+        await load(in: first)
+        await load(in: second)
+        let p = try ports(first)
+        defer { withExtendedLifetime(p) {} }
+        // The script of the first site continues after its `timed out`.
+        let slow = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 800))",
+                                   "--timeout", "200"])!
+        #expect(try await send(slow, to: p.script).reply == "timed out")
+        // A `js` of the second site runs and gives its result, at once.
+        let other = try await send(ControlRequest(["TWO", "js", "return 'other'", "--timeout", "5000"])!, to: p.script)
+        #expect(other.reply == "output:other")
+        #expect(other.elapsed < .milliseconds(400))
+        // A `js` of the first site is `busy`, at once: less than the 400 ms that remain of its script.
+        let busy = try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script)
+        #expect(busy.reply == "busy")
+        #expect(busy.elapsed < .milliseconds(400))
+        // The first script ended: `js` answers its result, the `busy` call never ran, and the second site has
+        // the page world of its own window.
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
+        #expect(try await send(ControlRequest(["TWO", "js", "return window.hits"])!, to: p.script).reply == "output:")
+
+        // The same during a script that did not time out: its call goes through `handle`, thus the port is free.
+        let running = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 3), 600))",
+                                      "--timeout", "5000"])!
+        let runningTask = Task { await first.app.handle(running) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(try await send(ControlRequest(["TWO", "js", "return 'again'"])!, to: p.script).reply == "output:again")
+        #expect(await js("return 1", in: first.app) == "busy")
+        #expect(await js("return 1", alias: "TWO", in: first.app) == "output:1")
+        #expect(await runningTask.value == "output:3")
+    }
+
+    /// The queue of the script port holds a request behind a script. The time of a `js` call counts from its send
+    /// (`ControlRequest.appDeadline`): a call whose time is over when it comes out of the queue gets `timed out` at
+    /// once, and its script never runs. The control is the same call with the time of its send: it waits, then runs.
+    @Test func aCallWhoseTimeIsOverTimesOutWithoutAScript() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        // The second call carries a time 60 seconds in the past: its default timeout of 4 seconds ended long ago.
+        var late = ControlRequest(["JS", "js", "return window.hits = 2"])!
+        late.sentUptime = ProcessInfo.processInfo.systemUptime - 60
+        let firstTask = Task { try await sendFirstScript(p) }
+        try await Task.sleep(for: .milliseconds(100))
+        let second = try await send(late, to: p.script)
+        #expect(try await firstTask.value.reply == "output:1")
+        // `timed out`, at once after the first script: not `busy`, and not 4 seconds after it. The reply came
+        // 500 ms after the send at the least: the first script, of 600 ms, was still running then.
+        #expect(second.reply == "timed out")
+        #expect(second.elapsed >= .milliseconds(400))
+        #expect(second.elapsed < .milliseconds(1000))
+        // The queue held the request behind the first script, then no script ran.
+        #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
+
+        // The control: the same call with the time of its send waits behind the first script, then runs, and the
+        // caller gets its result. `output:2` shows that it ran after the first script, which sets the same
+        // variable to 1 when it ends.
+        let controlFirstTask = Task { try await sendFirstScript(p) }
+        try await Task.sleep(for: .milliseconds(100))
+        let control = try await send(ControlRequest(["JS", "js", "return window.hits = 2"])!, stamped: true, to: p.script)
+        #expect(try await controlFirstTask.value.reply == "output:1")
+        #expect(control.reply == "output:2")
+        #expect(control.elapsed >= .milliseconds(400))
+        #expect(control.elapsed < .milliseconds(1500))
+
+        // Through `handle` a request always runs: `handle` has no deadline, the port has it. `busy` has one cause,
+        // a script of the same site that runs.
+        var past = ControlRequest(["JS", "js", "return window.hits = 3"])!
+        past.sentUptime = ProcessInfo.processInfo.systemUptime - 60
+        #expect(await f.app.handle(past) == "output:3")
+        var pastUnknown = ControlRequest(["NOPE", "js", "return window.hits = 10"])!
+        pastUnknown.sentUptime = ProcessInfo.processInfo.systemUptime - 60
+        #expect(await f.app.handle(pastUnknown) == "unknown site")
+        #expect(await js("return window.hits", in: f.app) == "output:3")
+    }
+
+    /// The time of a `js` call counts from its send: a call that waits behind another script runs with the time
+    /// that remains, and its caller gets `timed out` when its script needs more. The calls go through the script port.
+    @Test func aCallThatWaitedRunsWithTheTimeThatRemains() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        // The second call is sent 100 ms after the first: it waits about 500 ms behind the first script. Its
+        // `--timeout 800` ends 800 ms after its send, and its script needs 1000 ms: `timed out`.
+        let short = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 2), 1000))",
+                                    "--timeout", "800"])!
+        let firstTask = Task { try await sendFirstScript(p) }
+        try await Task.sleep(for: .milliseconds(100))
+        let second = try await send(short, stamped: true, to: p.script)
+        #expect(try await firstTask.value.reply == "output:1")
+        #expect(second.reply == "timed out")
+        // Not at once when the first script ended (about 500 ms): the script started with about 300 ms left.
+        #expect(second.elapsed >= .milliseconds(750))
+        // Not 800 ms after the start of its script (about 1400 ms): the time counts from the send.
+        #expect(second.elapsed < .milliseconds(1250))
+        // Its script started and continues in the page: it ends 1000 ms after its start.
+        #expect(await waitUntilNoScriptRuns(in: f.app) == "output:2")
+
+        // The control: the same second call with `--timeout 1500` and a script of 300 ms gives its result, about
+        // 800 ms after its send.
+        let controlFirstTask = Task { try await sendFirstScript(p) }
+        try await Task.sleep(for: .milliseconds(100))
+        let control = try await send(ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 3), 300))",
+                                                     "--timeout", "1500"])!, stamped: true, to: p.script)
+        let controlFirst = try await controlFirstTask.value
+        #expect(controlFirst.reply == "output:1")
+        #expect(control.reply == "output:3")
+        #expect(control.elapsed >= .milliseconds(750))
+        #expect(control.elapsed < .milliseconds(1400))
+        #expect(control.at >= controlFirst.at)
+    }
+
+    /// The queue of the script port is serial: it holds a request behind a script until that script ends, and the
+    /// flag is clear then (`aCallWhoseTimeIsOverTimesOutWithoutAScript` is the case of the port). This test is about
+    /// the flag: its first script goes through `handle` in a task, as the task of the port does, and its second
+    /// call goes through the script port. `answersBusyAfterATimeOut` is the other case of the port.
+    @Test func answersBusyDuringAScript() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        let first = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 600))",
+                                    "--timeout", "5000"])!
+        let firstTask = Task { () -> (reply: String, at: Instant) in (await f.app.handle(first), ContinuousClock.now) }
+        try await Task.sleep(for: .milliseconds(100))
+        // Much less than the 500 ms that remain of the first script.
+        let second = try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script)
+        #expect(second.reply == "busy")
+        #expect(second.elapsed < .milliseconds(300))
+        // The other verbs never answer `busy`.
+        let list = try await send(ControlRequest(["JS", "list-frames"])!, to: p.main)
+        #expect(list.reply.hasPrefix("output:"))
+        let status = try await send(ControlRequest(["JS", "status"])!, to: p.main)
+        #expect(status.reply.hasPrefix("output:"))
+        #expect(status.elapsed < .milliseconds(300))
+        #expect(await listFrames(in: f.app).hasPrefix("output:"))
+        // `unknown site` comes before `busy`: the check needs the site.
+        #expect(try await send(ControlRequest(["NOPE", "js", "return 1"])!, to: p.script).reply == "unknown site")
+        #expect(await js("return 1", alias: "NOPE", in: f.app) == "unknown site")
+        // The first script ended: `js` answers its result, and the second script never ran.
+        let firstReply = await firstTask.value
+        #expect(firstReply.reply == "output:1")
+        #expect(second.at < firstReply.at)
+        #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
+        #expect(try await send(ControlRequest(["JS", "js", "return 'again'"])!, to: p.script).reply == "output:again")
+    }
+
+    @Test func theMainPortAnswersDuringAScript() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        let script = ControlRequest(["JS", "js", "await new Promise(r => setTimeout(r, 800))", "--timeout", "5000"])!
+        let status = ControlRequest(["JS", "status"])!
+        let scriptTask = Task.detached { () -> (reply: String, at: Instant) in
+            let reply = try MessagePortClient.send(script.payload, to: p.script, timeout: 10).get()
+            return (String(decoding: reply, as: UTF8.self), ContinuousClock.now)
+        }
+        // The script is running when the status arrives.
+        try await Task.sleep(for: .milliseconds(150))
+        let reply = try await send(status, to: p.main)
+        #expect(reply.reply.hasPrefix("output:"))
+        // The main port does not wait for the script: less than 300 ms, while the script runs for 800 ms.
+        #expect(reply.elapsed < .milliseconds(300))
+        let scriptReply = try await scriptTask.value
+        #expect(scriptReply.reply == "output:")
+        #expect(reply.at < scriptReply.at)
+    }
+
+    @Test func oneETwelveSecondsOnTheClient() async throws {
+        let name = MessagePortServer.name(prefix: "io.bobuk.lowkey.test.js", version: 1, pid: getpid())
+        let server = try #require(MessagePortServer(name: name) { _, _ in
+            Thread.sleep(forTimeInterval: 0.3)
+            return Data("ok".utf8)
+        })
+        defer { withExtendedLifetime(server) {} }
+        let start = ContinuousClock.now
+        let reply = try MessagePortClient.send(Data("x".utf8), to: name, timeout: 1e12).get()
+        #expect(reply == Data("ok".utf8))
+        #expect(ContinuousClock.now - start >= .milliseconds(300))
+    }
+}

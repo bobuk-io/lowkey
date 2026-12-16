@@ -16,18 +16,22 @@ public struct Site: Codable, Identifiable, Equatable, Sendable {
     public var externalLinks: ExternalLinkPolicy
     /// Extra origins that count as part of the site: `https://ha.example.com`, `*.nabu.casa`.
     public var extraOrigins: [String]
+    /// Lets `lowkeyctl js` and `lowkeyctl list-frames` work on this site's signed-in profile. Off by default.
+    public var ctlJsExecutionEnabled: Bool
 
     public init(id: UUID = UUID(), alias: String, title: String = "", startURL: String,
-                externalLinks: ExternalLinkPolicy = .defaultBrowser, extraOrigins: [String] = []) {
+                externalLinks: ExternalLinkPolicy = .defaultBrowser, extraOrigins: [String] = [],
+                ctlJsExecutionEnabled: Bool = false) {
         self.id = id
         self.alias = alias
         self.title = title
         self.startURL = startURL
         self.externalLinks = externalLinks
         self.extraOrigins = extraOrigins
+        self.ctlJsExecutionEnabled = ctlJsExecutionEnabled
     }
 
-    enum CodingKeys: String, CodingKey { case id, alias, title, startURL, externalLinks, extraOrigins }
+    enum CodingKeys: String, CodingKey { case id, alias, title, startURL, externalLinks, extraOrigins, ctlJsExecutionEnabled }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -37,6 +41,19 @@ public struct Site: Codable, Identifiable, Equatable, Sendable {
         startURL = try c.decode(String.self, forKey: .startURL)
         externalLinks = try c.decodeIfPresent(ExternalLinkPolicy.self, forKey: .externalLinks) ?? .defaultBrowser
         extraOrigins = try c.decodeIfPresent([String].self, forKey: .extraOrigins) ?? []
+        ctlJsExecutionEnabled = try c.decodeIfPresent(Bool.self, forKey: .ctlJsExecutionEnabled) ?? false
+    }
+
+    // The opt-in is written only when it is on, so a file of an older version saves with the same text.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(alias, forKey: .alias)
+        try c.encode(title, forKey: .title)
+        try c.encode(startURL, forKey: .startURL)
+        try c.encode(externalLinks, forKey: .externalLinks)
+        try c.encode(extraOrigins, forKey: .extraOrigins)
+        if ctlJsExecutionEnabled { try c.encode(ctlJsExecutionEnabled, forKey: .ctlJsExecutionEnabled) }
     }
 
     public var displayTitle: String { title.isEmpty ? alias : title }

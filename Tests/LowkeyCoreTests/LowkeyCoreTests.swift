@@ -130,6 +130,18 @@ private let ha = Site(alias: "HA", title: "Home Assistant", startURL: "https://h
         #expect(!LinkPolicy.isPartOfSite(URL(string: "https://ha.lan:8123/")!, site: ha))
     }
 
+    @Test func checksAnOriginThatComesAsText() {
+        // A frame reports `location.origin`, not its URL: a frame `srcdoc` or `about:blank` has the URL `about:`.
+        #expect(LinkPolicy.isPartOfSite(origin: "https://homeassistant.local", site: ha))
+        #expect(LinkPolicy.isPartOfSite(origin: "https://abc.ui.nabu.casa", site: ha))
+        #expect(LinkPolicy.isPartOfSite(origin: "http://ha.lan:8123", site: ha))
+        #expect(!LinkPolicy.isPartOfSite(origin: "https://ha.lan:8123", site: ha))
+        #expect(!LinkPolicy.isPartOfSite(origin: "null", site: ha))
+        #expect(!LinkPolicy.isPartOfSite(origin: "", site: ha))
+        #expect(!LinkPolicy.isPartOfSite(origin: "about:srcdoc", site: ha))
+        #expect(!LinkPolicy.isPartOfSite(origin: "sub.homeassistant.local", site: ha))
+    }
+
     @Test func externalLinksFollowSitePolicy() {
         let external = URL(string: "https://example.com")!
         #expect(LinkPolicy.decide(linkTo: external, site: ha) == .openExternally)
@@ -199,6 +211,47 @@ private let ha = Site(alias: "HA", title: "Home Assistant", startURL: "https://h
         let json = ##"{"appearance":{"mode":"light","light":{"preset":"x","panel":"red","accent":"#000000"}}}"##
         let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
         #expect(config.appearance.light == ThemePreset.amber.colors(dark: false))
+    }
+}
+
+@Suite struct SiteSwitchTests {
+    @Test func decodesTheSwitchWithADefault() throws {
+        func site(_ json: String) throws -> Site {
+            try JSONDecoder().decode(Site.self, from: Data(json.utf8))
+        }
+        let absent = try site(#"{"alias":"HA","startURL":"https://homeassistant.local"}"#)
+        let on = try site(#"{"alias":"HA","startURL":"https://homeassistant.local","ctlJsExecutionEnabled":true}"#)
+        let off = try site(#"{"alias":"HA","startURL":"https://homeassistant.local","ctlJsExecutionEnabled":false}"#)
+        #expect(!absent.ctlJsExecutionEnabled)
+        #expect(on.ctlJsExecutionEnabled)
+        #expect(!off.ctlJsExecutionEnabled)
+        #expect(!Site(alias: "HA", startURL: "https://homeassistant.local").ctlJsExecutionEnabled)
+        #expect(Site(alias: "HA", startURL: "https://homeassistant.local", ctlJsExecutionEnabled: true).ctlJsExecutionEnabled)
+    }
+
+    @Test func writesTheSwitchOnlyWhenOn() throws {
+        // The formatting of `Config.save`: with sorted keys the text is stable from one encode to the next.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        func keys(_ site: Site) throws -> Set<String> {
+            Set((try JSONSerialization.jsonObject(with: encoder.encode(site)) as? [String: Any])?.keys ?? [:].keys)
+        }
+        let on = Site(alias: "HA", startURL: "https://homeassistant.local", ctlJsExecutionEnabled: true)
+        let oldKeys: Set<String> = ["id", "alias", "title", "startURL", "externalLinks", "extraOrigins"]
+        #expect(try keys(ha) == oldKeys)
+        #expect(try keys(on) == oldKeys.union(["ctlJsExecutionEnabled"]))
+        #expect(!String(decoding: try encoder.encode(ha), as: UTF8.self).contains("ctlJsExecutionEnabled"))
+        #expect(String(decoding: try encoder.encode(on), as: UTF8.self).contains("ctlJsExecutionEnabled"))
+
+        let old = Config(sites: [ha], appearance: AppearanceConfig())
+        let withSwitch = Config(sites: [Site(alias: "HA", startURL: "https://homeassistant.local", extraOrigins: ["*.nabu.casa", "http://ha.lan:8123"],
+                                            ctlJsExecutionEnabled: true)])
+        for config in [old, withSwitch] {
+            let first = try encoder.encode(config)
+            let second = try encoder.encode(JSONDecoder().decode(Config.self, from: first))
+            #expect(first == second)
+            #expect(String(decoding: first, as: UTF8.self).contains("ctlJsExecutionEnabled") == config.sites[0].ctlJsExecutionEnabled)
+        }
     }
 }
 
