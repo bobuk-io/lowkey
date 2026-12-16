@@ -5,4 +5,12 @@ created = "2026-12-16T19:04:55Z"
 base = "85be3fadf3b816023c05ca1db9f2457699647c46"
 status = "open"
 head = "85be3fadf3b816023c05ca1db9f2457699647c46"
+ready_head = "655072aba63ad168c44e3837780d97f22557aa9c"
 external_id = "pr3js#02"
+
+[[revisions]]
+n = 1
+head = "655072aba63ad168c44e3837780d97f22557aa9c"
+base = "85be3fadf3b816023c05ca1db9f2457699647c46"
+time = "2026-12-16T19:07:58Z"
+desc = "40a6cadfc5cdda27"
