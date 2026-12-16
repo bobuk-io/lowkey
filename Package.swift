@@ -22,7 +22,9 @@ let package = Package(
                           swiftSettings: [.swiftLanguageMode(.v5)]),
         .testTarget(name: "LowkeyCoreTests", dependencies: ["LowkeyCore"], path: "Tests/LowkeyCoreTests",
                     swiftSettings: [.swiftLanguageMode(.v5)]),
-        .testTarget(name: "LowkeyAppTests", dependencies: ["Lowkey", .product(name: "BobukUI", package: "BobukKit")], path: "Tests/LowkeyAppTests",
+        .testTarget(name: "LowkeyAppTests", dependencies: ["Lowkey", .product(name: "BobukCore", package: "BobukKit"),
+                                                          .product(name: "BobukUI", package: "BobukKit")],
+                    path: "Tests/LowkeyAppTests",
                     swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

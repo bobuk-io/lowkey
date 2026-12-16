@@ -7,6 +7,9 @@ import WebKit
 @MainActor final class LowkeyWebView: WKWebView {
     /// Reported by the page: a text field, text area or editable element has focus.
     var isEditingText = false
+    /// A subframe loaded a document: its handle, its depth below the main frame (1 = child of the main frame)
+    /// and the token of the document, set by the registration script. `nil` where frames are not registered.
+    var onFrameDocument: ((WKFrameInfo, Int, String) -> Void)?
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
@@ -70,19 +73,68 @@ final class EditingReporter: NSObject, WKScriptMessageHandler {
     """
 }
 
+/// Receives the registration of a frame: the registration script posts `[depth, token]` when a document
+/// ends loading in a subframe. Added to every window; only windows with the opt-in inject the script.
+final class FrameReporter: NSObject, WKScriptMessageHandler {
+    static let shared = FrameReporter()
+    static let name = "lowkeyFrame"
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated {
+            guard let webView = message.webView as? LowkeyWebView,
+                  let body = message.body as? [Any], body.count == 2,
+                  let depth = body[0] as? Int, let token = body[1] as? String else { return }
+            webView.onFrameDocument?(message.frameInfo, depth, token)
+        }
+    }
+
+    /// Runs in `.defaultClient`, invisible to the page's own scripts. The token is a global of that isolated
+    /// world: the page sees neither an attribute nor a token. A new document gets a new token, which is how
+    /// the registry tells a navigation inside a frame from a frame that is still the same.
+    /// The main frame is `0` without an entry, and the registry discards its message: the script posts
+    /// nothing there. No code reads the token of the main frame.
+    static let script = """
+    (() => {
+      if (window === window.top) return;
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      const token = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      globalThis.__lowkeyFrameToken = token;
+      let depth = 0, w = window;
+      while (w !== w.top && depth < 64) { w = w.parent; depth++; }
+      try { window.webkit.messageHandlers.lowkeyFrame.postMessage([depth, token]); } catch (e) {}
+    })();
+    """
+}
+
 enum WebKitSupport {
     /// A new configuration for a window. Popups must instead use the configuration WebKit passes in.
-    @MainActor static func configuration(dataStore: WKWebsiteDataStore) -> WKWebViewConfiguration {
+    /// `frameRegistration` adds the script that reports each subframe to the window's frame registry.
+    @MainActor static func configuration(dataStore: WKWebsiteDataStore, frameRegistration: Bool = false)
+        -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = dataStore
         let content = WKUserContentController()
-        content.addUserScript(WKUserScript(source: EditingReporter.script, injectionTime: .atDocumentEnd,
-                                           forMainFrameOnly: false, in: .defaultClient))
+        installUserScripts(on: content, frameRegistration: frameRegistration)
         content.add(EditingReporter.shared, contentWorld: .defaultClient, name: EditingReporter.name)
+        // A handler without its script is harmless, and a handler cannot be added two times to one controller.
+        content.add(FrameReporter.shared, contentWorld: .defaultClient, name: FrameReporter.name)
         configuration.userContentController = content
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.applicationNameForUserAgent = userAgentSuffix
         return configuration
+    }
+
+    /// Replaces the user scripts of a content controller: the focus report always, the frame registration
+    /// when asked. Works on a web view that exists: the scripts run at the next load of each document.
+    @MainActor static func installUserScripts(on content: WKUserContentController, frameRegistration: Bool) {
+        content.removeAllUserScripts()
+        content.addUserScript(WKUserScript(source: EditingReporter.script, injectionTime: .atDocumentEnd,
+                                           forMainFrameOnly: false, in: .defaultClient))
+        if frameRegistration {
+            content.addUserScript(WKUserScript(source: FrameReporter.script, injectionTime: .atDocumentEnd,
+                                               forMainFrameOnly: false, in: .defaultClient))
+        }
     }
 
     /// Identify Lowkey without impersonating Safari or bypassing identity-provider policy.

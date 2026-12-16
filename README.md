@@ -76,8 +76,8 @@ and wrapping shortcut hints. Its colors follow the current window's theme.
 ## Settings, profiles and privacy
 
 Settings contains saved sites, appearance and history controls. A site has an alias,
-optional title, start URL, external-link policy and extra origins. Valid changes save
-automatically. Alias matching ignores case; a stable UUID identifies the profile.
+optional title, start URL, external-link policy, extra origins and the switch "Allow scripts from
+lowkeyctl" for `lowkeyctl js` (off by default). Valid changes save automatically. Alias matching ignores case; a stable UUID identifies the profile.
 
 - Every saved site has its own persistent `WKWebsiteDataStore` identified by UUID.
 - Ordinary windows share the default persistent store. Popups share their opener's store.
@@ -103,7 +103,8 @@ automatically. Alias matching ignores case; a stable UUID identifies the profile
 ```
 
 The start origin (scheme, host, port) and extra origins count as internal. Subdomains
-are external unless allowed; `*.example.com` excludes the bare host. `"pdfButton": true` in
+are external unless allowed; `*.example.com` excludes the bare host. `"ctlJsExecutionEnabled": true` on a site turns on
+"Allow scripts from lowkeyctl". `"pdfButton": true` in
 `appearance` turns on the strip's Save as PDF button. Clicked external
 links stay in lowkey or open in the default browser, according to the site's setting.
 Redirects and script navigation are not automatically sent outside, to avoid breaking
@@ -186,9 +187,63 @@ Other local commands (prefix each with `lowkeyctl HA`):
 | `select 'Period' 'This month'` | Select an option by display text in a labelled native single-select. |
 | `navigate 'https://homeassistant.local/history'` | Load a URL on the saved origin in the open window without showing, raising or focusing it. |
 | `read [--json] [--timeout seconds]` | Print the open page's visible text, or JSON with its links. Waits until the page has loaded. |
+| `js "<code>" [--timeout <ms>] [--frame <n>] [--json]` | Run JavaScript in the page world of the saved site's window and print the result. Only for a site with "Allow scripts from lowkeyctl" on in Settings. |
+| `list-frames [--json]` | List the frames of the saved site's window with their numbers. Same switch. |
 
 Page commands only work in the saved origin, main document and open shadow roots. `fill` and
 `select` fire input/change events, not a submit; the site's own handlers may save changes.
+`js` and `list-frames` are different: see "Run a script" below.
+
+### Run a script
+
+```sh
+lowkeyctl HA js 'return document.title'
+lowkeyctl HA js 'return await fetch("/api/state").then(r => r.json())' --json
+lowkeyctl HA list-frames
+lowkeyctl HA js 'return location.href' --frame 1
+```
+
+- `js` needs the switch "Allow scripts from lowkeyctl" in Settings › Sites. The switch is off by default. It lets each local process of your login session run JavaScript with the sign-in of that site.
+- The code runs in the page world of the frame. Use `return` for the result. Without `return`, the result is `undefined`: an empty line, or `{"result":null}` with `--json`. `await` works.
+- `--timeout` is in milliseconds, 4000 by default, and counts from the send of the command. `0` waits without a limit. `timed out` does not stop a script that started: it continues in the page. `timed out` can also mean that the script never started: its call arrived when its time was over. Ctrl-C stops the helper only: the script continues in the page too.
+- A script that is busy, for example `while (true) {}`, freezes the page of its frame. lowkey cannot stop it. Close the site with ⇧⌘W and open it again.
+- The code is at most 16,384 bytes. The result is at most 8,388,608 bytes. A valid result is a finite number, a string, a boolean, `null`, an array or a plain object, at each depth. Another value gives `unsupported result type`. WebKit converts some values before lowkey sees them: a nested `Map`, `Set` or `ArrayBuffer` prints as `{}`, and a function inside an object is not printed.
+- `0` is the main frame. `list-frames` gives the numbers of the other frames. After a navigation of a frame, the frame gets a new number: call `list-frames` again. `js --frame` works only when the origin of the frame's document is part of the site.
+- After you turn the switch on, reload the site with ⌘R so that its frames register.
+- `js` uses its own control port. `status`, `inspect` and `toggle` answer during a long script. The port has a single queue for all the sites and takes the calls in order: a call waits behind a script of any site, as long as that script holds the port. After `timed out` the script continues and does not hold the port: then a call for another site runs, and a call for the same site gets `busy`. A call that waited runs with the time that remains. When its time is over, its script never starts; the caller gets `no reply from lowkey` when the port was held for its full time. A script that never ends blocks `js` for its site until the page is reloaded (⌘R) or the window is closed.
+- With `--json`, `js` prints `{"result":…}` and `list-frames` prints an array. A failure then prints `{"error":"…"}` and the exit status is 1.
+
+`list-frames` prints one line per frame: the number, the host and the title, then ` [not allowed]`
+when a script cannot run in that frame. With `--json`, each frame has `id`, `domain`, `origin`,
+`url`, `title` and `allowed`. A frame `data:` has the origin `null`, shown as an empty `origin`.
+
+A failure prints `lowkeyctl: <reply>` on stderr and exits with status 1. lowkey checks in this
+order and answers with the first reply that applies:
+
+| Reply | Condition |
+|---|---|
+| `unknown site` | The alias is not saved. |
+| `busy` | A script of the same site still runs after its own `timed out`. `js` calls run one at a time for one site. The script of the `busy` call did not run: wait and send the command again. |
+| `js disabled` | The switch of the site is off. |
+| `window not open` | The site window is closed. |
+| `sign-in required`, `navigation failed`, `redirected off site` | A `navigate` of this site failed, and no page loaded after it. `js` and `list-frames` do not act on the page it left behind, like the other page commands. |
+| `page loading` | The main document is loading. |
+| `frame not found` | The number of `--frame` is not the number of a live frame of the window. |
+| `wrong site origin` | The main frame is not on the origin of the site, or `location.href` of the frame changed between the check and the script. |
+| `frame not allowed` | The origin of the document of a subframe (`--frame` 1 or more) is not part of the site. |
+| `page unavailable` | WebKit cannot run the script, or the frame navigated or the window closed while the script ran. |
+| `js error: <message>` | The script throws or its promise rejects. The message is the text of WebKit; there is no line number. |
+| `unsupported result type` | The result is not a valid result (see the list above). |
+| `result too large` | The result is above 8,388,608 bytes. |
+| `timed out` | The time of the call is over. `--timeout` counts from the send: a call that waited behind another script has less time for its script, and a call whose time is already over gets `timed out` at once, without a script. |
+
+`list-frames` uses the same replies, without `busy`, `wrong site origin`, `frame not found`,
+`frame not allowed`, `js error` and `timed out`. When lowkey does not run, the helper answers
+`window not open: <alias>` for the two commands and does not start lowkey. When lowkey does not
+answer, the reply is `no reply from lowkey`. A `js` call gets this reply also when it waited
+behind a script for its full time; its script did not start then. A wrong option prints the
+usage on stderr and exits with status 64, also with `--json`. `console` output is not captured:
+nothing of it reaches the helper.
 
 To read pages from a script, for example a collector that runs in the background:
 

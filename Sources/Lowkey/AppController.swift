@@ -128,8 +128,17 @@ import WebKit
 
     /// Unlike a URL open, the CLI request hasn't activated lowkey. Reply only after
     /// ordering the window so the caller may request activation without raising a stale key window.
+    /// The sites that have a script that runs: the id is there from the start of `PageJS.run` until it returns,
+    /// also after `timed out`, while the script continues. The flag is for one site: a script of another site
+    /// can run in the same time.
+    private var scriptRunningSites: Set<UUID> = []
+
     func handle(_ request: ControlRequest) async -> String {
         guard let site = store.config.site(alias: request.alias) else { return "unknown site" }
+        // `js` calls run one at a time for one site, and the script of a `busy` call never runs: another script
+        // of that site runs. The check needs the site, thus it comes after `unknown site`. A request whose time
+        // is over never comes here: the port answers `timed out` before (`ControlRequest.appDeadline`).
+        if request.usesScriptPort, scriptRunningSites.contains(site.id) { return "busy" }
         switch request.command {
         case .page(.status, let args):
             let browser = siteWindows[site.id], window = browser?.window
@@ -155,6 +164,20 @@ import WebKit
             if let failure = browser.navigationFailure { return failure.rawValue }
             return await PageRead.run(view: browser.webView, site: site, json: args == ["--json"],
                                       status: browser.documentStatus)
+        case .page(.js, _), .page(.listFrames, _):
+            guard site.ctlJsExecutionEnabled else { return "js disabled" }
+            guard let browser = siteWindows[site.id] else { return "window not open" }
+            // After a failed `navigate`, no page command acts on the page it left behind.
+            if let failure = browser.navigationFailure { return failure.rawValue }
+            // Nothing to do when the window already registers its frames; it makes sure the registry exists.
+            browser.setFrameRegistration(true)
+            if case .page(.listFrames, _) = request.command {
+                return await PageJS.listFrames(json: request.jsonOutput, in: browser, site: site)
+            }
+            scriptRunningSites.insert(site.id)
+            defer { scriptRunningSites.remove(site.id) }
+            return await PageJS.run(code: request.scriptCode ?? "", frame: request.frameNumber, json: request.jsonOutput,
+                                    in: browser, site: site)
         case .page(let command, let args):
             guard let browser = siteWindows[site.id], let url = site.url else { return "window not open" }
             if command == .wait && browser.pendingDocument { return "pending" }
@@ -220,11 +243,24 @@ import WebKit
         guard let url = site.url else { return nil }
         let controller = BrowserWindowController(kind: .saved(site.id), startURL: url,
                                                  dataStore: WKWebsiteDataStore(forIdentifier: site.id), app: self)
-        siteWindows[site.id] = controller
-        controller.updateCloseGlyph(commandHeld: commandHeld)
+        register(controller)
         controller.load(url)
         controller.show()
         return controller
+    }
+
+    /// Makes `controller` the window of its saved site. A site window that is already open is replaced.
+    func register(_ controller: BrowserWindowController) {
+        guard case .saved(let id) = controller.kind else { return }
+        siteWindows[id] = controller
+        controller.updateCloseGlyph(commandHeld: commandHeld)
+    }
+
+    /// A setting of a site changed: each open site window gets or loses the registration of its frames.
+    func siteSettingsDidChange() {
+        for window in siteWindows.values {
+            window.setFrameRegistration(window.site?.ctlJsExecutionEnabled == true)
+        }
     }
 
     func openOrdinary(_ url: URL, near window: NSWindow? = nil) {

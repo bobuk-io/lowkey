@@ -1,7 +1,8 @@
 import Foundation
 
 public enum PageCommand: String, Sendable { case inspect, status, wait, fill, select, navigate, read
-    case savePDF = "save-pdf" }
+    case savePDF = "save-pdf", js
+    case listFrames = "list-frames" }
 
 public struct WindowStatus: Encodable {
     public let alias: String

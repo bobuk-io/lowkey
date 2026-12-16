@@ -88,6 +88,16 @@ public enum LinkPolicy {
         return site.extraOrigins.compactMap(OriginPattern.init).contains { $0.matches(origin) }
     }
 
+    /// Compares an origin that a frame reported as text (`location.origin`, `scheme://host[:port]`)
+    /// with the site. A frame `srcdoc` or `about:blank` has the URL `about:` and the origin of its
+    /// parent, so only the origin can tell that it is part of the site. An empty origin, the origin
+    /// `null` of a frame `data:`, and `about:srcdoc` give `false`.
+    public static func isPartOfSite(origin: String, site: Site) -> Bool {
+        guard !origin.isEmpty, origin != "null" else { return false }
+        guard let url = URL(string: origin + "/") else { return false }
+        return isPartOfSite(url, site: site)
+    }
+
     /// Decides a link the user clicked. Redirects and script navigations stay, so sign-in flows keep working.
     /// `site` is nil for ordinary windows: every web link stays there.
     public static func decide(linkTo url: URL, site: Site?) -> LinkDecision {

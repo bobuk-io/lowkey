@@ -383,17 +383,25 @@ enum WindowKind: Equatable {
     /// Shown when Settings › Appearance › Save as PDF button is on.
     let pdfButton = StripButton(glyph: .download, label: "Save as PDF · ⇧⌘S")
     private var themeObserver: NSObjectProtocol?
+    /// The frames of this window, only for a saved site with the opt-in `ctlJsExecutionEnabled`.
+    private(set) var frameRegistry: FrameRegistry?
+    private var frameRegistration = false
 
     init(kind: WindowKind, startURL: URL, dataStore: WKWebsiteDataStore, app: AppController) {
         self.kind = kind
         if case .saved(let id) = kind { placement = SiteWindowPlacement(siteID: id) }
         else { placement = nil }
         initialURL = startURL
+        let registration: Bool
+        if case .saved(let id) = kind { registration = app.store.config.site(id: id)?.ctlJsExecutionEnabled == true }
+        else { registration = false }
         let window = LowkeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760),
                                   trailing: [backButton, startButton, pdfButton, forwardButton])
         window.minSize = NSSize(width: 360, height: 240)
-        let webView = WebKitSupport.makeWebView(configuration: WebKitSupport.configuration(dataStore: dataStore))
+        let webView = WebKitSupport.makeWebView(configuration: WebKitSupport.configuration(dataStore: dataStore,
+                                                                                           frameRegistration: registration))
         super.init(window: window, webView: webView, app: app)
+        setFrameRegistration(registration)
 
         backButton.onPress = { [weak self] _ in self?.webView.goBack() }
         forwardButton.onPress = { [weak self] _ in self?.webView.goForward() }
@@ -421,6 +429,24 @@ enum WindowKind: Equatable {
     }
 
     var startURL: URL { site?.url ?? initialURL }
+
+    /// Turns the registration of the frames on or off: the script runs again when a document loads again,
+    /// so the main frame `0` works at once and the subframes register at their next load.
+    func setFrameRegistration(_ enabled: Bool) {
+        guard enabled != frameRegistration else { return }
+        frameRegistration = enabled
+        WebKitSupport.installUserScripts(on: webView.configuration.userContentController, frameRegistration: enabled)
+        webView.onFrameDocument = nil
+        guard enabled else { return }
+        if frameRegistry == nil { frameRegistry = FrameRegistry(webView: webView) }
+        guard let registry = frameRegistry else { return }
+        // The closure needs the registry only. The web view is owned by the window, thus a strong capture
+        // of `self` would make a cycle, and the window keeps the registry alive.
+        webView.onFrameDocument = { [weak registry] frameInfo, depth, token in
+            guard let registry else { return }
+            Task { @MainActor in await registry.documentDidEnd(frameInfo, depth: depth, token: token) }
+        }
+    }
 
     func show() {
         showWindow(nil)
@@ -487,6 +513,8 @@ enum WindowKind: Equatable {
 
     override func windowWillClose(_ notification: Notification) {
         savePlacement()
+        frameRegistry?.removeAll()
+        webView.onFrameDocument = nil
         super.windowWillClose(notification)
     }
 

@@ -30,6 +30,8 @@ import SwiftUI
             config.appearance = draft.appearance
             store.update(config)
         }
+        // The switch of a site can turn the registration of its frames on or off in an open window.
+        app.siteSettingsDidChange()
         app.applyAppearance(draft.appearance)
     }
 
@@ -221,6 +223,9 @@ private struct SitesPane: View {
                 .focused($originsFocused)
                 .onSubmit(saveOrigins)
             Text("Addresses that count as this site, separated by commas. The start URL’s origin always counts. Sign-in pages (Google, Apple, Microsoft…) open in a separate window and return here.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Allow scripts from lowkeyctl", isOn: model.site(\.ctlJsExecutionEnabled, default: false))
+            Text("Lets local processes run JavaScript in this site's signed-in profile through lowkeyctl. Off by default.")
                 .font(.caption).foregroundStyle(.secondary)
             if !model.problems.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
