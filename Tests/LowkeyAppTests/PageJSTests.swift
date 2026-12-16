@@ -541,7 +541,9 @@ import WebKit
         let controlFirst = try await controlFirstTask.value
         #expect(controlFirst.reply == "output:1")
         #expect(control.reply == "output:3")
-        #expect(control.elapsed >= .milliseconds(750))
+        // It waited behind the first script: more than its own 300 ms. The bound is low because the delay
+        // before its send (100 ms, more under load) shortens the wait; `control.at` below checks the order.
+        #expect(control.elapsed >= .milliseconds(450))
         #expect(control.elapsed < .milliseconds(1400))
         #expect(control.at >= controlFirst.at)
     }
