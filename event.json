@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 7,
-  "time": "2026-12-16T18:33:18Z",
+  "seq": 8,
+  "time": "2026-12-16T18:33:30Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && cat CONTRIBUTORS.md; echo ======; cat Sour…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && cat Sources/lowkeyctl/CLI.swift; echo ====…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 6,
+    "call": 7,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && cat CONTRIBUTORS.md; echo ======; cat Sources/Lowkey/ControlPort.swift; echo =====; cat S…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && cat Sources/lowkeyctl/CLI.swift; echo =====; grep -n \"appDeadline\\|clientTimeout\\|scriptP…"
   },
   "snapshot": null,
   "tree": "a8fb3e8275fc028751935345301f2c0bcd8bcd32",
