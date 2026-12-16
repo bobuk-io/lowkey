@@ -229,18 +229,18 @@ lowkeyctl HA js 'return location.href' --frame 1
   behind a script of any site, as long as that script holds the port. After `timed out` the
   script continues and does not hold the port: then a call for another site runs, and a call for
   the same site gets `busy`. A call that waited runs with the time that remains. When its time
-  is over, its script never starts; the caller gets `no reply from lowkey` when the port was held
-  for its full time. A script that never ends blocks `js` for its site until the page is reloaded
-  (⌘R) or the window is closed.
+  is over, its script never starts; the caller gets `no reply from lowkey` when the port was
+  held for its full time. A script that never ends blocks `js` for its site until the page is
+  reloaded (⌘R) or the window is closed.
 - `list-frames` goes through the main control port, like the other page commands. It has no
   `--timeout`: lowkey answers `result unknown` when it has no list after 30 seconds.
 - With `--json`, `js` prints `{"result":…}` and `list-frames` prints an array. A failure then
   prints `{"error":"…"}` on stdout instead of the line on stderr, and the exit status is 1.
 
-`list-frames` prints one line per frame: the number, the host and the title, separated by tabs,
-then ` [not allowed]` when a script cannot run in that frame. With `--json`, each frame has `id`,
-`domain`, `origin`, `url`, `title` and `allowed`. A frame `data:` has the origin `null`, shown as
-an empty `origin`.
+`list-frames` prints one line per frame: the number, the host and the title, separated by
+tabs, then ` [not allowed]` when a script cannot run in that frame. With `--json`, each frame
+has `id`, `domain`, `origin`, `url`, `title` and `allowed`. A frame `data:` has the origin
+`null`, shown as an empty `origin`.
 
 A failure prints `lowkeyctl: <reply>` on stderr and exits with status 1; `unknown site` prints
 `unknown site: <alias>`. lowkey checks in this order and answers with the first reply that
