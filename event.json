@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "seq": 36,
-  "time": "2026-12-16T23:55:50Z",
+  "seq": 37,
+  "time": "2026-12-16T23:56:03Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; python3 - <<'EOF'",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -i '' 's/\"window.neverRan = true; return…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 12,
+    "call": 13,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; python3 - <<'EOF'"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -i '' 's/\"window.neverRan = true; return new Promise(() => { if (window.neverRan !== tr…"
   },
   "snapshot": null,
-  "tree": "541f0104105e4f3b626cf988a163df52c2687334",
+  "tree": "9b1e8b643b2282efbc0450e126710277761abafe",
   "changed": true
 }
