@@ -437,7 +437,8 @@ import Testing
     }
 
     /// The writer stops as soon as the text is above the cap: a result far above the cap costs the time of
-    /// the cap, not the time of its text.
+    /// the cap, not the time of its text. About 0.7 s each in a debug build; the bound of 5 s leaves room for
+    /// a parallel test run and is still far below the time of 10 GB of text.
     @Test func aResultFarAboveTheCapStopsTheWriter() {
         // 10,000 arrays of 1,000 strings of 1,000 bytes: 10 GB of text in 10 million pieces. The writer
         // stops in the 9th array, after 9,000 pieces.
@@ -448,12 +449,12 @@ import Testing
         let text = checked(arrays, tag: Self.arrayTag, json: false)
         var elapsed = ContinuousClock.now - start
         #expect(text == .tooLarge)
-        #expect(elapsed < .seconds(1))
+        #expect(elapsed < .seconds(5))
         // The same value in the JSON envelope.
         start = ContinuousClock.now
         #expect(checked(arrays, tag: Self.arrayTag, json: true) == .tooLarge)
         elapsed = ContinuousClock.now - start
-        #expect(elapsed < .seconds(1))
+        #expect(elapsed < .seconds(5))
     }
 
     /// One piece far above the cap: a string of 32 MB, four times the cap. In the JSON form, the writer
