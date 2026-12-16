@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 31,
-  "time": "2026-12-16T18:37:25Z",
+  "seq": 32,
+  "time": "2026-12-16T18:37:42Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
-  "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/ && !…",
+  "type": "turn",
+  "summary": "PR #3 by @Rulexec is merged into `cm/pr3js-01` with `--no-ff`. There were no conflicts. Our follow-up is in two commits…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 30,
-    "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/ && !/^```/{print length}' | sort -n | uniq -c | awk…"
+    "call": 0,
+    "tool": null,
+    "reply": "## Done\nPR #3 by @Rulexec is merged into `cm/pr3js-01` with `--no-ff`. There were no conflicts. Our follow-up is in two commits on top:\n- `8bd15a3` moves the doc comment back above `handle`, fixes the README and SECURITY.md, and redoes the CONTRIBUTORS row.\n- `b7e5f26` wraps a few README lines.\n\nNothing was pushed or published.\n\n## Result\nimage: /tmp/pr3js.j0KX/settings-sites.png\nopen: README.md\n\n## Criteria\n- **Met:** 54ce3e3 is an ancestor of HEAD. `git merge-base --is-ancestor 54ce3e3378b894d523586800c7f3cd4808aafab7 HEAD` succeeds.\n- **Met:** `swift build` passes, and `swift test` passes 192 tests in 29 suites, including PageJSTests, PageFramesTests, ScriptOutputTests and ControlRequestTests.\n- **Met:** the two lines directly above `func handle(_ request: ControlRequest)` are the \"Unlike a URL open…\" comment. `scriptRunningSites` keeps only its own three-line comment. No code changed.\n- **Met, but the Reviewer still checks it against the diff:** every `js`/`list-frames` reply in the README and SECURITY.md matches the code. I checked each one against `ControlPort.reply`, `AppController.handle`, `PageJS.target`/`execute`/`listFrames`, `ControlRequest.appDeadline`/`clientTimeoutSeconds` and `CLI.swift`.\n- **Met:** `CONTRIBUTORS.md` has the row `| [Alexander Ruliov](https://github.com/Rulexec) | lowkeyctl js and list-frames … (#3) |`, in the same format as the other rows. The merge had added a stray `- @Rulexec` line below the footer instead; I removed it.\n- **Met (agent):** I took a screenshot of Settings › Sites with `LOWKEY_CONFIG` set to a temporary folder. The \"Allow scripts from lowkeyctl\" switch is a standard macOS switch in the grouped form, aligned with the other rows, with a caption below it. It is the only switch on that pane. In the code it is the same plain `Toggle` with no custom style as \"Save as PDF button\" in Appearance.\n\n## Changes\n- `Sources/Lowkey/AppController.swift`: moved the \"Unlike a URL open…\" comment back above `handle`.\n- `README.md`:\n  -"
   },
   "snapshot": null,
   "tree": "70f950fc101745d1433db424ad5503ff6c489171",
