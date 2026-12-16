@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 30,
-  "time": "2026-12-16T18:37:24Z",
+  "seq": 31,
+  "time": "2026-12-16T18:37:25Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/{prin…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/ && !…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 29,
+    "call": 30,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/{print length}' | sort -n | uniq -c | tail -8"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/ && !/^```/{print length}' | sort -n | uniq -c | awk…"
   },
   "snapshot": null,
   "tree": "70f950fc101745d1433db424ad5503ff6c489171",
