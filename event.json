@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 10,
-  "time": "2026-12-16T18:34:03Z",
+  "seq": 11,
+  "time": "2026-12-16T18:34:09Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 80,108p Sources/LowkeyCore/ControlR…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/ && !…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 9,
+    "call": 10,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 80,108p Sources/LowkeyCore/ControlRequest.swift; grep -n \"frameRegistry\\|func setF…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && git show main:README.md | awk '!/^\\|/ && !/^```/{print length}' | sort -n | tail -5; git …"
   },
   "snapshot": null,
   "tree": "a8fb3e8275fc028751935345301f2c0bcd8bcd32",
