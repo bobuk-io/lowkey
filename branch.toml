@@ -1,0 +1,8 @@
+format = 1
+name = "cm/r232-01"
+author = "CM"
+created = "2026-12-16T23:34:52Z"
+base = "57735e298aa9b49b7ab3319f8604c3610a5abd8d"
+status = "open"
+head = "57735e298aa9b49b7ab3319f8604c3610a5abd8d"
+external_id = "r232#01"
