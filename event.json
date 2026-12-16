@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 8,
-  "time": "2026-12-16T23:35:19Z",
+  "seq": 9,
+  "time": "2026-12-16T23:36:26Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 205,260p Tests/LowkeyCoreTests/Script…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"deep\\|depth\\|stack\\|Thread\\|recurs\"…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 7,
+    "call": 8,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -n 205,260p Tests/LowkeyCoreTests/ScriptOutputTests.swift"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"deep\\|depth\\|stack\\|Thread\\|recurs\" Sources/LowkeyCore/ScriptOutput.swift | head -…"
   },
   "snapshot": null,
   "tree": "be62dc4b1d7fb368562e22cbfb6f20e64f147451",
