@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 4,
-  "time": "2026-12-16T19:06:05Z",
+  "seq": 5,
+  "time": "2026-12-16T19:06:37Z",
   "session": "pr3js-02-run-498",
   "agent": "cm",
   "branch": "cm/pr3js-02",
   "type": "tool",
-  "summary": "shell swift test 2>&1 | tail -8",
+  "summary": "shell swift test 2>&1 | grep -E \"Executed|aResultFarAbove|aCallThatWaited|failed|issue\" | tail -8",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#02",
     "run": 498,
     "role": "work",
     "turn": 1,
-    "call": 3,
+    "call": 4,
     "tool": "shell",
-    "args": "swift test 2>&1 | tail -8"
+    "args": "swift test 2>&1 | grep -E \"Executed|aResultFarAbove|aCallThatWaited|failed|issue\" | tail -8"
   },
   "snapshot": null,
   "tree": "e7be03c64bc527404359a4c9f35cd4907209da83",
