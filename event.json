@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 9,
-  "time": "2026-12-16T18:33:32Z",
+  "seq": 10,
+  "time": "2026-12-16T18:34:03Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 1,60p Sources/LowkeyCore/ControlReq…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 80,108p Sources/LowkeyCore/ControlR…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 8,
+    "call": 9,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 1,60p Sources/LowkeyCore/ControlRequest.swift; sed -n 110,240p Sources/LowkeyCore/…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -n 80,108p Sources/LowkeyCore/ControlRequest.swift; grep -n \"frameRegistry\\|func setF…"
   },
   "snapshot": null,
   "tree": "a8fb3e8275fc028751935345301f2c0bcd8bcd32",
