@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "seq": 18,
-  "time": "2026-12-16T18:36:09Z",
+  "seq": 19,
+  "time": "2026-12-16T18:36:36Z",
   "session": "pr3js-01-run-491",
   "agent": "cm",
   "branch": "cm/pr3js-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -i '' 's/| \\[Rulexec\\](https:\\/\\/githu…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && swift test 2>&1 | grep -E \"Executed|failed…",
   "data": {
     "request": "pr3js",
     "ticket": "pr3js#01",
     "run": 491,
     "role": "work",
     "turn": 1,
-    "call": 17,
+    "call": 18,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && sed -i '' 's/| \\[Rulexec\\](https:\\/\\/github.com\\/Rulexec)/| [Alexander Ruliov](https:\\/\\/…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\" && swift test 2>&1 | grep -E \"Executed|failed|error:\" | tail -5; ls Scripts/ | head -30"
   },
   "snapshot": null,
   "tree": "791d6e8eeddcb68536e6b629117920251a611fed",
-  "changed": true
+  "changed": false
 }
