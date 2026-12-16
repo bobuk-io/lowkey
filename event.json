@@ -1,23 +1,23 @@
 {
   "format": 1,
-  "seq": 13,
-  "time": "2026-12-16T23:37:02Z",
+  "seq": 14,
+  "time": "2026-12-16T23:37:06Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"await wait(\" Tests/LowkeyAppTests/P…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -i '' 's/let deadline = ContinuousClock.…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 1,
-    "call": 12,
+    "call": 13,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; grep -n \"await wait(\" Tests/LowkeyAppTests/PageJSTests.swift Tests/LowkeyAppTests/PageFrame…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; sed -i '' 's/let deadline = ContinuousClock.now + .seconds(5)$/let deadline = ContinuousClo…"
   },
   "snapshot": null,
-  "tree": "be62dc4b1d7fb368562e22cbfb6f20e64f147451",
-  "changed": false
+  "tree": "849263371d74375028aa87709b79739e7b55070a",
+  "changed": true
 }
