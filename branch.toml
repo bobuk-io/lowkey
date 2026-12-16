@@ -3,9 +3,11 @@ name = "cm/pr3js-02"
 author = "CM"
 created = "2026-12-16T19:04:55Z"
 base = "85be3fadf3b816023c05ca1db9f2457699647c46"
-status = "open"
+status = "merged"
 head = "85be3fadf3b816023c05ca1db9f2457699647c46"
 ready_head = "655072aba63ad168c44e3837780d97f22557aa9c"
+merged_as = "9a19d2c376ed5a1db48fa73ec807170922e58656"
+merged_by = "CM"
 external_id = "pr3js#02"
 
 [[revisions]]
