@@ -59,7 +59,7 @@ import WebKit
         return Fixture(app: f.app, site: site, browser: browser, folder: f.folder)
     }
 
-    private func wait(seconds: Double = 5, step: Double = 15, until condition: @autoclosure () -> Bool) async {
+    private func wait(seconds: Double = 30, step: Double = 15, until condition: @autoclosure () -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(seconds)
         while !condition() && ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(step)) }
     }
@@ -373,6 +373,53 @@ import WebKit
         #expect(try await send(list, to: p.main).reply.hasPrefix("output:"))
     }
 
+    /// Waits for `signal`, then holds the calling thread for `seconds`. Synchronous: on the main actor it is the
+    /// main actor that is busy.
+    private nonisolated static func blockTheCallingThread(after signal: DispatchSemaphore, for seconds: Double) {
+        signal.wait()
+        Thread.sleep(forTimeInterval: seconds)
+    }
+
+    /// Sends a script that never settles until it runs, then one more call on the script port; gives that call
+    /// and the count of tries. The port runs a call only when the main actor takes it before its deadline
+    /// (`MessagePortServer.replyFromMainActor`): on a loaded machine the main actor can take it later, the
+    /// caller gets `timed out` and no script ran, which is right, and the next call is not `busy`. The script
+    /// marks the page first, so the next call tells the two cases apart; a try without the mark is sent again.
+    /// The page holds the resolver of the promise: a promise that nothing holds is collected by the garbage
+    /// collector of the page, WebKit then ends the call ("no longer reachable"), and the site is not `busy`.
+    /// With `lateFirst`, the main actor is busy past the deadline of the first try, as under the load of a build.
+    private func busyAfterANeverSettlingScript(_ p: Ports, lateFirst: Bool = false) async throws
+        -> (reply: String, elapsed: Duration, at: Instant, tries: Int) {
+        let never = ControlRequest(["JS", "js", "window.neverRan = true; return new Promise(r => { window.neverSettles = r })", "--timeout", "500"])!
+        let next = ControlRequest(["JS", "js", "return 'after:' + (window.neverRan === true)"])!
+        for tries in 1...5 {
+            let start = ContinuousClock.now
+            let first: (reply: String, at: Instant)
+            if lateFirst && tries == 1 {
+                // The send leaves from another thread while the main actor is busy for 1 s, past the 500 ms.
+                let sending = DispatchSemaphore(value: 0)
+                let name = p.script
+                let late = Task.detached { () -> (reply: String, at: Instant) in
+                    sending.signal()
+                    let reply = try MessagePortClient.send(never.payload, to: name, timeout: 10).get()
+                    return (String(decoding: reply, as: UTF8.self), ContinuousClock.now)
+                }
+                Self.blockTheCallingThread(after: sending, for: 1)
+                first = try await late.value
+            } else {
+                let sent = try await send(never, to: p.script)
+                first = (sent.reply, sent.at)
+            }
+            #expect(first.reply == "timed out")
+            #expect(first.at - start >= .milliseconds(500))
+            let second = try await send(next, to: p.script)
+            if second.reply == "output:after:false" { continue }  // The script never ran: its deadline came first.
+            return (second.reply, second.elapsed, second.at, tries)
+        }
+        Issue.record("the script that never settles never ran in 5 tries")
+        return ("", .zero, ContinuousClock.now, 5)
+    }
+
     @Test func timesOutOnTheScriptPort() async throws {
         let f = try fixture()
         defer { f.cleanUp() }
@@ -384,19 +431,28 @@ import WebKit
         let slow = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r('slow'), 300))", "--timeout", "0"])!
         #expect(slow.clientTimeoutSeconds == 1e12)
         #expect(try await send(slow, to: p.script).reply == "output:slow")
-        // A script that never settles.
-        let never = ControlRequest(["JS", "js", "return new Promise(() => {})", "--timeout", "200"])!
-        let start = ContinuousClock.now
-        let first = try await send(never, to: p.script)
-        #expect(first.reply == "timed out")
-        #expect(first.at - start >= .milliseconds(200))
-        // The script continues: the next call on the same port is `busy`, at once.
-        let second = try await send(ControlRequest(["JS", "js", "return 'after'"])!, to: p.script)
+        // A script that never settles: the next call on the same port is `busy`, at once.
+        let second = try await busyAfterANeverSettlingScript(p)
         #expect(second.reply == "busy")
-        #expect(second.elapsed < .milliseconds(300))
+        #expect(second.elapsed < .seconds(2))
         // The fallback of the main port is another one, and the main port answers.
         let status = ControlRequest(["JS", "status"])!
         #expect(try await send(status, to: p.main).reply.hasPrefix("output:"))
+    }
+
+    /// The deploy of 0.1.6 failed in `timesOutOnTheScriptPort`: the next call was `output:after`, not `busy`. Two
+    /// causes give it: the main actor took the call after its deadline (no script ran), or the page collected a
+    /// promise that nothing held (the script ended). Here the first try comes late; the helper sees it and tries
+    /// again, and the second try needs the held promise: with `new Promise(() => {})` it ends at once.
+    @Test func aLateMainActorDoesNotLoseTheBusyCheck() async throws {
+        let f = try fixture()
+        defer { f.cleanUp() }
+        await load(in: f)
+        let p = try ports(f)
+        defer { withExtendedLifetime(p) {} }
+        let second = try await busyAfterANeverSettlingScript(p, lateFirst: true)
+        #expect(second.tries >= 2)  // The first try came too late and ran no script.
+        #expect(second.reply == "busy")
     }
 
     /// The script continues after `timed out`: `js` answers `busy` until it ends, and the script of that call

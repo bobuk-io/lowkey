@@ -3,7 +3,9 @@ import Testing
 @testable import LowkeyCore
 
 /// The inputs use `NSArray`, `NSDictionary`, `NSString` and `NSNumber`, because WebKit gives these classes.
-@Suite struct ScriptOutputTests {
+/// Serialized: the tests of the cap and of deep values each take seconds of CPU and tens of MB; one at a time
+/// leaves the cores to the page tests that run beside them.
+@Suite(.serialized) struct ScriptOutputTests {
     private static let objectTag = "[object Object]"
     private static let arrayTag = "[object Array]"
     private static let numberTag = "[object Number]"
@@ -209,20 +211,31 @@ import Testing
         #expect(ScriptOutput.text(from: Date(), tag: "[object Null]", json: false) == nil)  // A tag does not hide an invalid value.
     }
 
-    /// The value of WebKit releases itself without recursion. The test runs on the main thread, as the application does.
-    @MainActor @Test func deepResultHasNoLimit() {
-        // A scalar at the end, then 100,000 containers around it: the text has exactly 100,000 opening brackets.
-        var nestedArray: Any = NSNumber(value: 1)
-        for _ in 0..<100_000 { nestedArray = [nestedArray] as NSArray }
-        var nestedObject: Any = NSNumber(value: 1)
-        for _ in 0..<100_000 { nestedObject = ["a": nestedObject] as NSDictionary }
-
-        let arrayText = ScriptOutput.text(from: nestedArray, tag: Self.arrayTag, json: false)
-        let objectText = ScriptOutput.text(from: nestedObject, tag: Self.objectTag, json: false)
-        // The objects of WebKit are released here, on the main thread, before the test ends.
-        nestedArray = NSNull()
-        nestedObject = NSNull()
-        guard let arrayText, let objectText else {
+    /// The value of WebKit releases itself without recursion. The test runs on its own thread with the stack of the
+    /// main thread, as the application does, and leaves the main actor to the page tests of the same process.
+    @Test func deepResultHasNoLimit() async {
+        let texts = await OwnThread.run { () -> (String?, String?, String?, String?) in
+            // A scalar at the end, then 100,000 containers around it: the text has exactly 100,000 opening brackets.
+            var nestedArray: Any = NSNumber(value: 1)
+            for _ in 0..<100_000 { nestedArray = [nestedArray] as NSArray }
+            var nestedObject: Any = NSNumber(value: 1)
+            for _ in 0..<100_000 { nestedObject = ["a": nestedObject] as NSDictionary }
+            let arrayText = ScriptOutput.text(from: nestedArray, tag: Self.arrayTag, json: false)
+            let objectText = ScriptOutput.text(from: nestedObject, tag: Self.objectTag, json: false)
+            // The objects of WebKit are released here, on the stack of the main thread, before the test ends.
+            nestedArray = NSNull()
+            nestedObject = NSNull()
+            // The same values in the JSON envelope. The chains are built again, because the first ones are released.
+            var nested: Any = NSNumber(value: 1)
+            for _ in 0..<100_000 { nested = ["a": nested] as NSDictionary }
+            let objectEnvelope = ScriptOutput.text(from: nested, tag: Self.objectTag, json: true)
+            nested = NSNumber(value: 1)
+            for _ in 0..<100_000 { nested = [nested] as NSArray }
+            let arrayEnvelope = ScriptOutput.text(from: nested, tag: Self.arrayTag, json: true)
+            nested = NSNull()
+            return (arrayText, objectText, objectEnvelope, arrayEnvelope)
+        }
+        guard let arrayText = texts.0, let objectText = texts.1 else {
             Issue.record("a result of 100,000 levels gives a text")
             return
         }
@@ -238,28 +251,25 @@ import Testing
         #expect(objectText == String(repeating: "{\"a\":", count: 100_000) + "1" + String(repeating: "}", count: 100_000))
         #expect(objectText.count == 600_001)
         #expect(ScriptOutput.fitsCap(objectText))
-        // The same values in the JSON envelope. The chains are built again, because the first ones are released.
-        var nested: Any = NSNumber(value: 1)
-        for _ in 0..<100_000 { nested = ["a": nested] as NSDictionary }
-        #expect(ScriptOutput.text(from: nested, tag: Self.objectTag, json: true) == "{\"result\":" + objectText + "}")
-        nested = NSNumber(value: 1)
-        for _ in 0..<100_000 { nested = [nested] as NSArray }
-        #expect(ScriptOutput.text(from: nested, tag: Self.arrayTag, json: true) == "{\"result\":" + arrayText + "}")
-        nested = NSNull()
+        #expect(texts.2 == "{\"result\":" + objectText + "}")
+        #expect(texts.3 == "{\"result\":" + arrayText + "}")
     }
 
-    @MainActor @Test func deepValuesInTwoBranchesAreNotACycle() {
-        var left: NSArray = [1] as NSArray
-        var right: NSDictionary = ["k": [2] as NSArray] as NSDictionary
-        for _ in 0..<50_000 {
-            left = [left] as NSArray
-            right = ["k": right] as NSDictionary
+    @Test func deepValuesInTwoBranchesAreNotACycle() async {
+        let texts = await OwnThread.run { () -> (String?, String?) in
+            var left: NSArray = [1] as NSArray
+            var right: NSDictionary = ["k": [2] as NSArray] as NSDictionary
+            for _ in 0..<50_000 {
+                left = [left] as NSArray
+                right = ["k": right] as NSDictionary
+            }
+            let text = ScriptOutput.text(from: [left, right] as NSArray, tag: Self.arrayTag, json: false)
+            let envelope = ScriptOutput.text(from: [left, right] as NSArray, tag: Self.arrayTag, json: true)
+            left = []
+            right = [:] as NSDictionary  // The chains are released here, on the stack of the main thread.
+            return (text, envelope)
         }
-        let text = ScriptOutput.text(from: [left, right] as NSArray, tag: Self.arrayTag, json: false)
-        let envelope = ScriptOutput.text(from: [left, right] as NSArray, tag: Self.arrayTag, json: true)
-        left = []
-        right = [:] as NSDictionary  // The chains are released here, on the main thread.
-        guard let text, let envelope else {
+        guard let text = texts.0, let envelope = texts.1 else {
             Issue.record("a result of 50,001 levels in two branches gives a text")
             return
         }
@@ -437,23 +447,24 @@ import Testing
     }
 
     /// The writer stops as soon as the text is above the cap: a result far above the cap costs the time of
-    /// the cap, not the time of its text. About 0.7 s each in a debug build; the bound of 5 s leaves room for
-    /// a parallel test run and is still far below the time of 10 GB of text.
+    /// the cap, not the time of its text. About 0.7 s each in a debug build. The bound is on the CPU time of
+    /// the thread, which a parallel test run and a release build beside it do not change; 5 s is still far
+    /// below the time of 10 GB of text.
     @Test func aResultFarAboveTheCapStopsTheWriter() {
         // 10,000 arrays of 1,000 strings of 1,000 bytes: 10 GB of text in 10 million pieces. The writer
         // stops in the 9th array, after 9,000 pieces.
         let strings: NSArray = Array(repeating: String(repeating: "x", count: 1_000) as NSString, count: 1_000) as NSArray
         let arrays = NSMutableArray()
         for _ in 0..<10_000 { arrays.add(strings) }
-        var start = ContinuousClock.now
+        var start = OwnThread.cpuTime()
         let text = checked(arrays, tag: Self.arrayTag, json: false)
-        var elapsed = ContinuousClock.now - start
+        var elapsed = OwnThread.cpuTime() - start
         #expect(text == .tooLarge)
         #expect(elapsed < .seconds(5))
         // The same value in the JSON envelope.
-        start = ContinuousClock.now
+        start = OwnThread.cpuTime()
         #expect(checked(arrays, tag: Self.arrayTag, json: true) == .tooLarge)
-        elapsed = ContinuousClock.now - start
+        elapsed = OwnThread.cpuTime() - start
         #expect(elapsed < .seconds(5))
     }
 

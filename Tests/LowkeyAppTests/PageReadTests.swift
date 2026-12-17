@@ -85,7 +85,7 @@ import LowkeyCore
 
     private func settle(_ browser: WebWindowController) async throws {
         try await Task.sleep(for: .milliseconds(100))
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while (browser.webView.isLoading || browser.pendingDocument) && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -114,7 +114,7 @@ import LowkeyCore
         defer { browser.close(); try? FileManager.default.removeItem(at: folder) }
         let document = browser.webView.url
         browser.navigate(to: URL(string: target)!)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while browser.pendingDocument && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -236,7 +236,7 @@ import LowkeyCore
 
         func start() async throws -> URL {
             listener.start(queue: .main)
-            let deadline = ContinuousClock.now + .seconds(5)
+            let deadline = ContinuousClock.now + .seconds(30)
             while (listener.port?.rawValue ?? 0) == 0 && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(10))
             }
@@ -385,7 +385,7 @@ import LowkeyCore
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 480, height: 300), configuration: config)
         view.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while view.isLoading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         return view
     }
@@ -455,7 +455,7 @@ import LowkeyCore
             let config = WKWebViewConfiguration(); config.websiteDataStore = .nonPersistent(); return config
         }())
         blank.loadHTMLString("<p>x</p>", baseURL: nil)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while blank.isLoading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(await PageRead.run(view: blank, site: saved, json: true) == "wrong site origin")
     }

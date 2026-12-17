@@ -13,7 +13,7 @@ import LowkeyCore
         <input aria-label="Comment" id="t" value="private-content"><label>Period<select id="s"><option>One</option><option>Two</option></select></label>
         <button disabled>Send</button><input type="password" value="another-secret">
         """)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         while view.isLoading && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         func run(_ cmd: PageCommand, _ args: [String] = []) async -> String { await PageControls.run(cmd,args: args,view: view,site: url) }
         #expect(await run(.wait) == "ok")
