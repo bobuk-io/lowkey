@@ -9,13 +9,20 @@ import Testing
         #expect(facts.1 >= OwnThread.mainStackSize)
     }
 
-    /// While the body works, the main actor answers: a page on the main thread would load.
+    /// While the body works, the main actor answers: a page on the main thread would load. The body waits for a
+    /// signal that only the main actor sends, after the body has started; a blocked main actor never sends it.
     @MainActor @Test func theMainActorAnswersWhileTheBodyWorks() async {
-        let work = Task { await OwnThread.run { Thread.sleep(forTimeInterval: 1); return ContinuousClock.now } }
-        try? await Task.sleep(for: .milliseconds(100))
-        let answered = ContinuousClock.now  // On the main actor, while the body still sleeps on its thread.
-        let ended = await work.value
-        #expect(answered < ended)
+        let (started, startedContinuation) = AsyncStream<Void>.makeStream()
+        let fromMain = DispatchSemaphore(value: 0)
+        let work = Task { @MainActor in
+            await OwnThread.run { () -> Bool in
+                startedContinuation.yield()
+                return fromMain.wait(timeout: .now() + 30) == .success
+            }
+        }
+        for await _ in started { break }
+        fromMain.signal()  // On the main actor, while the body still waits on its thread.
+        #expect(await work.value)
     }
 
     /// The CPU time of a thread does not count the time it waits.
