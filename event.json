@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 48,
-  "time": "2026-12-17T00:10:45Z",
+  "seq": 49,
+  "time": "2026-12-17T00:11:00Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
-  "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git add -A Tests && git commit -q -m \"Tests:…",
+  "type": "turn",
+  "summary": "Both review findings were right, and both are fixed.",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 24,
-    "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git add -A Tests && git commit -q -m \"Tests: make the busy check after a time-out robust, a…"
+    "call": 0,
+    "tool": null,
+    "reply": "## Done\nBoth review findings were right, and both are fixed.\n\n**Finding 1 (`timesOutOnTheScriptPort`)** had its own cause, separate from the main-thread stalls. The test expected `busy` but got `output:after`, which means no script was still running. Two things can cause that, and I reproduced both:\n- **Late start:** the port runs a call only if the main actor picks it up before its deadline (`MessagePortServer.replyFromMainActor`, `Vendor/BobukKit/Sources/BobukCore/MessagePort.swift:63`). On a loaded machine the main actor can be later than the 200 ms timeout. The caller then gets `timed out`, but the script never ran.\n- **Garbage collection:** the test's `new Promise(() => {})` is held by nothing, so the page can collect it. WebKit then ends the call (\"Completion handler … no longer reachable\") and the site stops being `busy`. In my runs this happened every time on the try right after a late one.\n\n**Finding 2:** `theMainActorAnswersWhileTheBodyWorks` now uses an explicit handshake instead of racing two sleeps.\n\n## Result\nopen: Tests/LowkeyAppTests/PageJSTests.swift\nopen: Tests/LowkeyCoreTests/OwnThreadTests.swift\nopen: Tests/LowkeyCoreTests/OwnThread.swift\nopen: Tests/LowkeyCoreTests/ScriptOutputTests.swift\n\n## Criteria\n- **1. The next deploy passes the test step: met.** All 196 tests passed in a release-style test run (`--scratch-path .build/release-tests`) started 20 s into a universal release build. Before that, the base commit failed under the same load (`formCommands`). The new regression test `aLateMainActorDoesNotLoseTheBusyCheck` fails with the old unheld promise and passes with the fix.\n- **2. Cause fixed in the Repository: met.** Commits `25d7d16` and `ee2dbd5` on `cm/r232-01`.\n\n## Changes\nCommit `25d7d16`, from the first round, is unchanged. New in `ee2dbd5`:\n- **New helper `busyAfterANeverSettlingScript` in `PageJSTests`:**\n  - Its never-settling script first sets `window.neverRan` and keeps its promise's resolver on `window`, so the page can't collect"
   },
   "snapshot": null,
   "tree": "bd9d0d5630bc33e519aa1ed3efafd63774d241f4",
