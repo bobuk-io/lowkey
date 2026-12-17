@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 43,
-  "time": "2026-12-17T00:06:33Z",
+  "seq": 44,
+  "time": "2026-12-17T00:06:40Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; which timeout gtimeout; ps -axo pid,etime,co…",
+  "summary": "shell sleep 2; ps -axo pid,etime,command | grep -E \"LowkeyPackageTests|swift-test\" | grep -v grep | head -3",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 19,
+    "call": 20,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; which timeout gtimeout; ps -axo pid,etime,command | grep -E \"LowkeyPackageTests|swift-test\"…"
+    "args": "sleep 2; ps -axo pid,etime,command | grep -E \"LowkeyPackageTests|swift-test\" | grep -v grep | head -3"
   },
   "snapshot": null,
   "tree": "bd9d0d5630bc33e519aa1ed3efafd63774d241f4",
