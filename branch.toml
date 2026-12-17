@@ -3,9 +3,11 @@ name = "cm/r232-02"
 author = "CM"
 created = "2026-12-17T00:18:27Z"
 base = "7789b39f766434c9f94023160e40f4ad1c0e0465"
-status = "open"
+status = "merged"
 head = "7789b39f766434c9f94023160e40f4ad1c0e0465"
 ready_head = "81e1af43b73029e38e635711b7384e3275b0c4e7"
+merged_as = "4dda380993bb631d1f1666d937b1776ebb3b5a70"
+merged_by = "CM"
 external_id = "r232#02"
 
 [[revisions]]
