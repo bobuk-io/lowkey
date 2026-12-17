@@ -1,21 +1,21 @@
 {
   "format": 1,
-  "seq": 47,
-  "time": "2026-12-17T00:10:40Z",
+  "seq": 48,
+  "time": "2026-12-17T00:10:45Z",
   "session": "r232-01-run-529",
   "agent": "cm",
   "branch": "cm/r232-01",
   "type": "tool",
-  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; swift build --build-tests --scratch-path .bu…",
+  "summary": "shell cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git add -A Tests && git commit -q -m \"Tests:…",
   "data": {
     "request": "r232",
     "ticket": "r232#01",
     "run": 529,
     "role": "work",
     "turn": 2,
-    "call": 23,
+    "call": 24,
     "tool": "shell",
-    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; swift build --build-tests --scratch-path .build/release-tests 2>&1 | grep -E \"warning:|erro…"
+    "args": "cd \"/Users/bobuk/Library/Application Support/CM/machine/slots/r7/0\"; git add -A Tests && git commit -q -m \"Tests: make the busy check after a time-out robust, a…"
   },
   "snapshot": null,
   "tree": "bd9d0d5630bc33e519aa1ed3efafd63774d241f4",
