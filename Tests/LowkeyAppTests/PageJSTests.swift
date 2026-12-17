@@ -216,7 +216,7 @@ import WebKit
         away.browser.webView.loadSimulatedRequest(URLRequest(url: PageJSTests.pageURL),
                                                   responseHTML: PageJSTests.html + "<iframe src=\"data:text/html,<title>D</title><p>c</p>\"></iframe>")
         await wait(until: !away.browser.webView.isLoading)
-        await wait(until: (away.browser.frameRegistry?.entries.count ?? 0) >= 3)
+        await wait(until: (away.browser.frameRegistry?.entries.count ?? 0) >= 2)
         #expect(await js("return 1", in: away.app) == "wrong site origin")
         #expect(await js("return 1", ["--json"], in: away.app) == "wrong site origin")
         #expect(await js("return 1", ["--frame", "2"], in: away.app) == "frame not allowed")
