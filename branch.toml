@@ -1,0 +1,7 @@
+format = 1
+name = "brew-cask"
+author = "Grigory Bakunov"
+created = "2026-12-20T00:20:45Z"
+base = "4dda380993bb631d1f1666d937b1776ebb3b5a70"
+status = "open"
+head = "6bba14afc14de1f7069a4ef7faf5ef7cae0d35ed"

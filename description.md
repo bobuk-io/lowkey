@@ -1,0 +1,1 @@
+Homebrew cask bobuk-io/tap/lowkey: Scripts/homebrew_cask.rb and HOMEBREW_CASK=lowkey, so a release publishes the cask (macOS 14, lowkeyctl linked, zap of config, history and WebKit profiles); README install line
