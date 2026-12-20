@@ -9,12 +9,21 @@ Developer ID signed, notarized and stapled. The public product name is always
 
 ## Install
 
-Download the universal ZIP from [GitHub Releases](https://github.com/bobuk-io/lowkey/releases/latest),
+With Homebrew (also links `lowkeyctl`; update with `brew upgrade --cask bobuk-io/tap/lowkey`):
+
+```sh
+brew install --cask bobuk-io/tap/lowkey
+```
+
+If Homebrew asks you to trust the cask, run `brew trust --cask bobuk-io/tap/lowkey`,
+then repeat the install command.
+
+Or download the universal ZIP from [GitHub Releases](https://github.com/bobuk-io/lowkey/releases/latest),
 unzip it and move **lowkey.app** to `/Applications`. Open the app and press ⌘L
 to enter an address, or press ⌘, to add saved sites in Settings. Releases include a
 SHA-256 checksum. Do not disable Gatekeeper to install an unknown binary.
 
-There is no automatic updater, Sparkle integration or Homebrew cask. To update,
+There is no automatic updater or Sparkle integration. To update a downloaded copy,
 quit lowkey, download the new release and replace only the app. Settings, history,
 profiles and sign-ins are retained. Launching does not open any windows. Click the
 Dock icon again to open the address prompt, even when a site window is visible.
@@ -403,7 +412,8 @@ runs `Scripts/release/prepare.sh` (raises the version; no git, no network) and, 
 the landing copy in all three locales. It lands through the Merge train; then the Deploy
 runs `Scripts/release_next.sh` with `APP_IDENTITY` and `NOTARY_PROFILE` (check with
 `Scripts/release/doctor.sh`): a real signed, notarized universal release, GitHub
-assets/checksums, `/Applications/lowkey.app` installed and restarted. It neither raises the
+assets/checksums, `/Applications/lowkey.app` installed and restarted, and the Homebrew cask
+from `Scripts/homebrew_cask.rb` (retry with `Scripts/release/homebrew.sh --publish`). It neither raises the
 version nor commits; the site is published afterwards with `cm deploy landing`. Test the kit
 only with the offline `Scripts/release/test_kit.sh`; never run publication commands as a check.
 

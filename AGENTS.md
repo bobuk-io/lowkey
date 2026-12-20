@@ -24,9 +24,10 @@
 - Keep pure logic in LowkeyCore. Releases use the shared kit (`Scripts/release/README.md`).
   The app's Deploy makes a release: Developer ID signing, notarization, stapling, local
   tests, a universal ZIP, checksums, GitHub publication and installation at
-  /Applications/lowkey.app and restart; it does not raise the version, commit or deploy
-  the landing site (that is `cm deploy landing` afterwards). No Sparkle or
-  Homebrew support is currently shipped; do not claim it exists.
+  /Applications/lowkey.app and restart, then the Homebrew cask `bobuk-io/tap/lowkey`
+  (`Scripts/homebrew_cask.rb`); it does not raise the version, commit or deploy
+  the landing site (that is `cm deploy landing` afterwards). No Sparkle or in-app
+  updater is shipped; do not claim it exists.
 - A release is a work Ticket «Release lowkey <version>»: it writes
   `docs/releases/v<version>.md`, runs `Scripts/release/prepare.sh` (raises `version.env` and
   the Swift version file) and, when the release needs it, the landing copy (a Ticket in
