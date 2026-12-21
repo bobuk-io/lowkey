@@ -1,0 +1,108 @@
+format = 1
+host = "github.com"
+repo = "bobuk-io/lowkey"
+number = 3
+url = "https://github.com/bobuk-io/lowkey/pull/3"
+author = "Rulexec"
+title = "feat: lowkeyctl js and list-frames"
+state = "merged"
+base = "main"
+head_branch = "feat/lowkeyctl-js"
+head_sha = "54ce3e3378b894d523586800c7f3cd4808aafab7"
+head_repo = "Rulexec/lowkey"
+created = "2026-12-16T11:42:52Z"
+synced = "2026-12-21T17:08:01Z"
+body = """
+Adds two commands to `lowkeyctl`: `js` runs JavaScript in a frame of a saved site, and `list-frames` gives the numbers of the frames.\r
+\r
+```sh\r
+lowkeyctl HA js 'return document.title'\r
+lowkeyctl HA js 'return await fetch("/api/state").then(r => r.json())' --json\r
+lowkeyctl HA list-frames\r
+lowkeyctl HA js 'return location.href' --frame 1\r
+```\r
+\r
+## What changes for the user\r
+\r
+- **`lowkeyctl ALIAS js "<code>" [--timeout <ms>] [--frame <n>] [--json]`** runs the code in the page world of the frame and prints the result. `return` gives the result, `await` works. `--timeout` is 4000 ms by default and counts from the send; `0` waits without a limit.\r
+- **`lowkeyctl ALIAS list-frames [--json]`** prints one line per subframe: the number, the host, the title, and `[not allowed]` when a script cannot run there.\r
+- **A new switch in Settings › Sites, "Allow scripts from lowkeyctl".** It is off by default. Both commands answer `js disabled` when it is off. After you turn it on, reload the site with ⌘R so that its frames register.\r
+- **A failure prints `lowkeyctl: <reply>` on stderr and exits with status 1.** With `--json`, it prints `{"error":"…"}`.\r
+- **The other commands do not change.** The wire format of the existing verbs is the same.\r
+- **`js` and `list-frames` follow the rule of `navigate`** that came with 0.1.5: after a failed `navigate`, they reply with the failure (`sign-in required`, `navigation failed`, `redirected off site`) and do not act on the page it left behind.\r
+\r
+The full table of the replies is in `README.md`, section "Run a script".\r
+\r
+## Security\r
+\r
+- `js` runs a script that the caller gives, with the sign-in of the site. That is why it sits behind a switch per site, and the switch is off by default.\r
+- The script runs only when the origin of the target frame's document is part of the site. A frame of another origin answers `frame not allowed`; a main frame out of the site answers `wrong site origin`.\r
+- The frames register through a script in an isolated world. The page sees neither the script nor the token of a frame.\r
+- A script never starts when the time of its call is over. `js` answers `timed out` then.\r
+- The code is at most 16,384 bytes, and the result at most 8,388,608 bytes. Deep links (`lowkey://`) run no JavaScript.\r
+\r
+`SECURITY.md` says the same.\r
+\r
+## How it works\r
+\r
+- **A second control port.** `js` has its own port, so `status`, `inspect` and `toggle` answer during a long script. The port takes the calls in order, for all the sites.\r
+- **`--timeout` counts from the send.** The request carries the time of its send (`ControlRequest.sentUptime`). lowkey computes the deadline from that time, so a call that waited behind another script runs with the time that remains.\r
+- **`timed out` does not stop a script that started.** WebKit ends a script only by a navigation of its frame or by the close of the window. While that script continues, `js` answers `busy` for the same site.\r
+- **The result is written as JSON in one pass** (`ScriptOutput`), with a stop at the cap of the size. There is no limit of depth.\r
+- **The frames are in a registry** (`FrameRegistry`), 128 at most. A navigation gives a frame a new number.\r
+\r
+## Tests\r
+\r
+`swift test` passes: 118 tests in `LowkeyCoreTests`, 74 in `LowkeyAppTests`. New suites:\r
+\r
+| Suite | Tests | Covers |\r
+|---|---|---|\r
+| `ScriptOutputTests` | 24 | the JSON of each kind of result, the invalid values, the cap |\r
+| `PageFramesTests` | 17 | the registry: registration, navigation, the cap, the prune |\r
+| `PageJSTests` | 22 | `js` and `list-frames` through the port: each reply, the queue, the timeout from the send, `busy`, the failure of a `navigate` |\r
+\r
+The tests never show a window and use a store that is not persistent.\r
+\r
+## Limits\r
+\r
+- The helper `lowkeyctl` has no automated test. Its rules are tested through the port, not through the command line.\r
+- After a sleep of the Mac, the clock of the helper and the clock of lowkey can differ. Nobody verified it. In that rare case, a script could start for a caller that is gone.\r
+- A busy script (`while (true) {}`) freezes its frame until the site is closed with ⇧⌘W and opened again. Ctrl-C stops the helper only."""
+
+[[comment]]
+id = 7793160534
+author = "bobuk"
+author_type = "User"
+time = "2026-12-17T02:44:26Z"
+updated = "2026-12-17T02:44:26Z"
+body = "Merged in v0.1.6, thanks @Rulexec."
+url = "https://github.com/bobuk-io/lowkey/pull/3#issuecomment-7793160534"
+
+[[event]]
+id = "39574122498"
+kind = "head_ref_force_pushed"
+actor = "Rulexec"
+time = "2026-12-16T12:03:22Z"
+detail = "54ce3e3378b894d523586800c7f3cd4808aafab7"
+
+[[event]]
+id = "39622775083"
+kind = "merged"
+actor = "bobuk"
+time = "2026-12-16T19:01:04Z"
+detail = "54ce3e3378b894d523586800c7f3cd4808aafab7"
+
+[[event]]
+id = "39622775490"
+kind = "closed"
+actor = "bobuk"
+time = "2026-12-16T19:01:04Z"
+detail = ""
+
+[[commit]]
+sha = "54ce3e3378b894d523586800c7f3cd4808aafab7"
+name = "Alexander Ruliov"
+email = "alexander.ruliov@gmail.com"
+login = "Rulexec"
+user_id = 497420
+title = "feat: lowkeyctl js and list-frames"
