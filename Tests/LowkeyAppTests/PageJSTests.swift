@@ -99,17 +99,35 @@ import WebKit
             var request = request
             let start = ContinuousClock.now
             if stamped { request.sentUptime = ProcessInfo.processInfo.systemUptime }
-            let reply = try MessagePortClient.send(request.payload, to: name, timeout: 10).get()
+            let reply = try MessagePortClient.send(request.payload, to: name, timeout: 60).get()
             return (String(decoding: reply, as: UTF8.self), ContinuousClock.now - start, ContinuousClock.now)
         }.value
     }
 
-    /// The first script of the two tests of the time that remains: 600 ms, through the script port.
-    private func sendFirstScript(_ p: Ports) async throws -> (reply: String, at: Instant) {
-        let first = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 600))",
-                                    "--timeout", "5000"])!
-        let sent = try await send(first, to: p.script)
-        return (sent.reply, sent.at)
+    /// A script that runs until `release` ends it: then it sets `window.hits` and gives `value`. The test decides
+    /// when it ends, so no check needs a script that is quicker or slower than the machine. The page holds the
+    /// resolver: the garbage collector of the page ends the call of a promise that nothing holds.
+    private func heldScript(_ value: Int, timeout: Int) -> ControlRequest {
+        ControlRequest(["JS", "js", "return await new Promise(r => { window.release\(value) = () => r(window.hits = \(value)) })",
+                        "--timeout", "\(timeout)"])!
+    }
+
+    /// Waits until the script of `heldScript(value)` runs in the page.
+    private func waitUntilHeld(_ value: Int, in f: Fixture) async throws {
+        let deadline = ContinuousClock.now + .seconds(30)
+        while ContinuousClock.now < deadline {
+            if try await f.browser.webView.evaluateJavaScript("typeof window.release\(value) === 'function'") as? Bool == true { return }
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        Issue.record("the held script \(value) did not start")
+    }
+
+    /// Ends the script of `heldScript(value)`. Gives the time before that: nothing that waits for the end of the
+    /// script can come earlier.
+    @discardableResult private func release(_ value: Int, in f: Fixture) async throws -> Instant {
+        let at = ContinuousClock.now
+        _ = try await f.browser.webView.evaluateJavaScript("window.release\(value)(); true")
+        return at
     }
 
     /// `js` through `handle` until its reply is not `busy`: the script that ran in the page has ended.
@@ -286,21 +304,53 @@ import WebKit
         #expect(await running.value == "page unavailable")
     }
 
+    /// A local port that takes connections and never answers, until `stop`: the system completes a connection to
+    /// a listening socket without `accept`.
+    private final class SilentServer {
+        let url: URL
+        private var socket: Int32
+
+        init() throws {
+            socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+            var address = sockaddr_in()
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_addr.s_addr = inet_addr("127.0.0.1")
+            var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let descriptor = socket
+            let listens = withUnsafeMutablePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    bind(descriptor, $0, size) == 0 && listen(descriptor, 16) == 0 && getsockname(descriptor, $0, &size) == 0
+                }
+            }
+            url = URL(string: "http://127.0.0.1:\(UInt16(bigEndian: address.sin_port))/")!
+            try #require(listens)
+        }
+
+        /// Ends the connections; the next one is refused.
+        func stop() {
+            if socket >= 0 { close(socket) }
+            socket = -1
+        }
+
+        deinit { stop() }
+    }
+
     @Test func answersPageLoadingDuringTheMainDocument() async throws {
-        let f = try fixture()
+        let server = try SilentServer()
+        defer { server.stop() }
+        let f = try fixture(site: site(startURL: server.url.absoluteString))
         defer { f.cleanUp() }
         await load(in: f)
-        // A host that was not looked up before: the main document stays in loading for the time of the lookup.
-        // A name that the system already resolved to nothing stays there for a few milliseconds only.
-        let loading = URL(string: "https://\(UUID().uuidString.lowercased()).js-test.invalid/")!
-        f.browser.webView.load(URLRequest(url: loading))
-        await wait(step: 1, until: f.browser.pendingDocument)
+        // The server takes the connection and never answers: the main document stays in loading until it stops.
+        f.browser.webView.load(URLRequest(url: server.url.appending(path: "next")))
+        await wait(until: f.browser.pendingDocument)
         try #require(f.browser.pendingDocument)
         #expect(await js("return 1", in: f.app) == "page loading")
         #expect(await listFrames(in: f.app) == "page loading")
         #expect(await js("return 1", ["--json"], in: f.app) == "page loading")
         // When the navigation ends with the error page, the two verbs answer again.
-        await wait(until: !f.browser.pendingDocument)
+        server.stop()
+        await wait(until: !f.browser.pendingDocument && !f.browser.webView.isLoading)
         #expect(await listFrames(in: f.app) != "page loading")
     }
 
@@ -463,17 +513,17 @@ import WebKit
         await load(in: f)
         let p = try ports(f)
         defer { withExtendedLifetime(p) {} }
-        let slow = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 600))",
-                                   "--timeout", "200"])!
-        let first = try await send(slow, to: p.script)
+        // Time enough to start the script on a loaded machine: a call that starts after its deadline runs none.
+        let first = try await send(heldScript(1, timeout: 2000), to: p.script)
         #expect(first.reply == "timed out")
-        #expect(first.elapsed >= .milliseconds(200))
+        #expect(first.elapsed >= .milliseconds(2000))
+        try await waitUntilHeld(1, in: f)
+        // The first script does not end before `release`: a reply here did not wait for it.
         let second = try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script)
         #expect(second.reply == "busy")
-        // At once: less than the 400 ms that remain of the first script.
-        #expect(second.elapsed < .milliseconds(300))
         // The first script ended: `js` answers its result, and the second script never ran.
-        try await Task.sleep(for: .milliseconds(700))
+        try await release(1, in: f)
+        #expect(await waitUntilNoScriptRuns(in: f.app) == "output:1")
         #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
         #expect(try await send(ControlRequest(["JS", "js", "return 'after'"])!, to: p.script).reply == "output:after")
     }
@@ -489,32 +539,28 @@ import WebKit
         await load(in: second)
         let p = try ports(first)
         defer { withExtendedLifetime(p) {} }
-        // The script of the first site continues after its `timed out`.
-        let slow = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 800))",
-                                   "--timeout", "200"])!
-        #expect(try await send(slow, to: p.script).reply == "timed out")
-        // A `js` of the second site runs and gives its result, at once.
-        let other = try await send(ControlRequest(["TWO", "js", "return 'other'", "--timeout", "5000"])!, to: p.script)
-        #expect(other.reply == "output:other")
-        #expect(other.elapsed < .milliseconds(400))
-        // A `js` of the first site is `busy`, at once: less than the 400 ms that remain of its script.
-        let busy = try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script)
-        #expect(busy.reply == "busy")
-        #expect(busy.elapsed < .milliseconds(400))
+        // The script of the first site continues after its `timed out`, until `release`.
+        #expect(try await send(heldScript(1, timeout: 2000), to: p.script).reply == "timed out")
+        try await waitUntilHeld(1, in: first)
+        // A `js` of the second site runs and gives its result: it does not wait for the script of the first.
+        #expect(try await send(ControlRequest(["TWO", "js", "return 'other'", "--timeout", "5000"])!, to: p.script).reply == "output:other")
+        // A `js` of the first site is `busy`, before its script ends.
+        #expect(try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script).reply == "busy")
         // The first script ended: `js` answers its result, the `busy` call never ran, and the second site has
         // the page world of its own window.
-        try await Task.sleep(for: .milliseconds(900))
+        try await release(1, in: first)
+        #expect(await waitUntilNoScriptRuns(in: first.app) == "output:1")
         #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
         #expect(try await send(ControlRequest(["TWO", "js", "return window.hits"])!, to: p.script).reply == "output:")
 
         // The same during a script that did not time out: its call goes through `handle`, thus the port is free.
-        let running = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 3), 600))",
-                                      "--timeout", "5000"])!
+        let running = heldScript(3, timeout: 5000)
         let runningTask = Task { await first.app.handle(running) }
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntilHeld(3, in: first)
         #expect(try await send(ControlRequest(["TWO", "js", "return 'again'"])!, to: p.script).reply == "output:again")
         #expect(await js("return 1", in: first.app) == "busy")
         #expect(await js("return 1", alias: "TWO", in: first.app) == "output:1")
+        try await release(3, in: first)
         #expect(await runningTask.value == "output:3")
     }
 
@@ -530,28 +576,34 @@ import WebKit
         // The second call carries a time 60 seconds in the past: its default timeout of 4 seconds ended long ago.
         var late = ControlRequest(["JS", "js", "return window.hits = 2"])!
         late.sentUptime = ProcessInfo.processInfo.systemUptime - 60
-        let firstTask = Task { try await sendFirstScript(p) }
-        try await Task.sleep(for: .milliseconds(100))
-        let second = try await send(late, to: p.script)
+        let firstTask = Task { try await send(heldScript(1, timeout: 60_000), to: p.script) }
+        try await waitUntilHeld(1, in: f)
+        let secondTask = Task { try await send(late, to: p.script) }
+        try await Task.sleep(for: .milliseconds(300))
+        let released = try await release(1, in: f)
         #expect(try await firstTask.value.reply == "output:1")
-        // `timed out`, at once after the first script: not `busy`, and not 4 seconds after it. The reply came
-        // 500 ms after the send at the least: the first script, of 600 ms, was still running then.
+        let second = try await secondTask.value
+        // `timed out`, after the first script: the queue held the request while that script ran. Not `busy`, and
+        // not the 4 seconds of a new default timeout after it.
         #expect(second.reply == "timed out")
-        #expect(second.elapsed >= .milliseconds(400))
-        #expect(second.elapsed < .milliseconds(1000))
-        // The queue held the request behind the first script, then no script ran.
+        #expect(second.at >= released)
+        #expect(second.at < released + .seconds(3))
+        // No script of the second call ran.
         #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
 
-        // The control: the same call with the time of its send waits behind the first script, then runs, and the
-        // caller gets its result. `output:2` shows that it ran after the first script, which sets the same
-        // variable to 1 when it ends.
-        let controlFirstTask = Task { try await sendFirstScript(p) }
-        try await Task.sleep(for: .milliseconds(100))
-        let control = try await send(ControlRequest(["JS", "js", "return window.hits = 2"])!, stamped: true, to: p.script)
-        #expect(try await controlFirstTask.value.reply == "output:1")
-        #expect(control.reply == "output:2")
-        #expect(control.elapsed >= .milliseconds(400))
-        #expect(control.elapsed < .milliseconds(1500))
+        // The control: the same call with the time of its send, and time enough, waits behind the first script,
+        // then runs, and the caller gets its result. `output:2` after the release shows the order: the first
+        // script sets the same variable to 3 when it ends.
+        let controlFirstTask = Task { try await send(heldScript(3, timeout: 60_000), to: p.script) }
+        try await waitUntilHeld(3, in: f)
+        let next = ControlRequest(["JS", "js", "return [window.hits, window.hits = 2]", "--timeout", "30000"])!
+        let controlTask = Task { try await send(next, stamped: true, to: p.script) }
+        try await Task.sleep(for: .milliseconds(300))
+        let controlReleased = try await release(3, in: f)
+        #expect(try await controlFirstTask.value.reply == "output:3")
+        let control = try await controlTask.value
+        #expect(control.reply == "output:[3,2]")
+        #expect(control.at >= controlReleased)
 
         // Through `handle` a request always runs: `handle` has no deadline, the port has it. `busy` has one cause,
         // a script of the same site that runs.
@@ -572,36 +624,37 @@ import WebKit
         await load(in: f)
         let p = try ports(f)
         defer { withExtendedLifetime(p) {} }
-        // The second call is sent 100 ms after the first: it waits about 500 ms behind the first script. Its
-        // `--timeout 800` ends 800 ms after its send, and its script needs 1000 ms: `timed out`.
-        let short = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 2), 1000))",
-                                    "--timeout", "800"])!
-        let firstTask = Task { try await sendFirstScript(p) }
-        try await Task.sleep(for: .milliseconds(100))
-        let second = try await send(short, stamped: true, to: p.script)
+        // The second call waits 2000 ms or more behind the first script. Its `--timeout 4000` ends 4000 ms after its
+        // send, and its script does not end before `release`: `timed out`.
+        let firstTask = Task { try await send(heldScript(1, timeout: 60_000), to: p.script) }
+        try await waitUntilHeld(1, in: f)
+        let secondTask = Task { try await send(heldScript(2, timeout: 4000), stamped: true, to: p.script) }
+        try await Task.sleep(for: .milliseconds(2000))
+        let released = try await release(1, in: f)
         #expect(try await firstTask.value.reply == "output:1")
+        // Its script started with the time that remained.
+        try await waitUntilHeld(2, in: f)
+        let second = try await secondTask.value
         #expect(second.reply == "timed out")
-        // Not at once when the first script ended (about 500 ms): the script started with about 300 ms left.
-        #expect(second.elapsed >= .milliseconds(750))
-        // Not 800 ms after the start of its script (about 1400 ms): the time counts from the send.
-        #expect(second.elapsed < .milliseconds(1250))
-        // Its script started and continues in the page: it ends 1000 ms after its start.
+        #expect(second.elapsed >= .milliseconds(4000))
+        // Not 4000 ms after the start of its script, which is after the release: the time counts from the send.
+        #expect(second.at < released + .milliseconds(4000))
+        // Its script continues in the page until its release.
+        try await release(2, in: f)
         #expect(await waitUntilNoScriptRuns(in: f.app) == "output:2")
 
-        // The control: the same second call with `--timeout 1500` and a script of 300 ms gives its result, about
-        // 800 ms after its send.
-        let controlFirstTask = Task { try await sendFirstScript(p) }
-        try await Task.sleep(for: .milliseconds(100))
-        let control = try await send(ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 3), 300))",
-                                                     "--timeout", "1500"])!, stamped: true, to: p.script)
-        let controlFirst = try await controlFirstTask.value
-        #expect(controlFirst.reply == "output:1")
-        #expect(control.reply == "output:3")
-        // It waited behind the first script: more than its own 300 ms. The bound is low because the delay
-        // before its send (100 ms, more under load) shortens the wait; `control.at` below checks the order.
-        #expect(control.elapsed >= .milliseconds(450))
-        #expect(control.elapsed < .milliseconds(1400))
-        #expect(control.at >= controlFirst.at)
+        // The control: a second call with time enough waits behind the first script, runs and gives its result.
+        let controlFirstTask = Task { try await send(heldScript(3, timeout: 60_000), to: p.script) }
+        try await waitUntilHeld(3, in: f)
+        let next = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 4), 300))",
+                                   "--timeout", "30000"])!
+        let controlTask = Task { try await send(next, stamped: true, to: p.script) }
+        try await Task.sleep(for: .milliseconds(300))
+        let controlReleased = try await release(3, in: f)
+        #expect(try await controlFirstTask.value.reply == "output:3")
+        let control = try await controlTask.value
+        #expect(control.reply == "output:4")
+        #expect(control.at >= controlReleased + .milliseconds(300))
     }
 
     /// The queue of the script port is serial: it holds a request behind a script until that script ends, and the
@@ -614,28 +667,21 @@ import WebKit
         await load(in: f)
         let p = try ports(f)
         defer { withExtendedLifetime(p) {} }
-        let first = ControlRequest(["JS", "js", "return await new Promise(r => setTimeout(() => r(window.hits = 1), 600))",
-                                    "--timeout", "5000"])!
-        let firstTask = Task { () -> (reply: String, at: Instant) in (await f.app.handle(first), ContinuousClock.now) }
-        try await Task.sleep(for: .milliseconds(100))
-        // Much less than the 500 ms that remain of the first script.
-        let second = try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script)
-        #expect(second.reply == "busy")
-        #expect(second.elapsed < .milliseconds(300))
+        let first = heldScript(1, timeout: 5000)
+        let firstTask = Task { await f.app.handle(first) }
+        try await waitUntilHeld(1, in: f)
+        // The first script does not end before `release`: every reply until then came during it.
+        #expect(try await send(ControlRequest(["JS", "js", "return window.hits = 2", "--timeout", "5000"])!, to: p.script).reply == "busy")
         // The other verbs never answer `busy`.
-        let list = try await send(ControlRequest(["JS", "list-frames"])!, to: p.main)
-        #expect(list.reply.hasPrefix("output:"))
-        let status = try await send(ControlRequest(["JS", "status"])!, to: p.main)
-        #expect(status.reply.hasPrefix("output:"))
-        #expect(status.elapsed < .milliseconds(300))
+        #expect(try await send(ControlRequest(["JS", "list-frames"])!, to: p.main).reply.hasPrefix("output:"))
+        #expect(try await send(ControlRequest(["JS", "status"])!, to: p.main).reply.hasPrefix("output:"))
         #expect(await listFrames(in: f.app).hasPrefix("output:"))
         // `unknown site` comes before `busy`: the check needs the site.
         #expect(try await send(ControlRequest(["NOPE", "js", "return 1"])!, to: p.script).reply == "unknown site")
         #expect(await js("return 1", alias: "NOPE", in: f.app) == "unknown site")
         // The first script ended: `js` answers its result, and the second script never ran.
-        let firstReply = await firstTask.value
-        #expect(firstReply.reply == "output:1")
-        #expect(second.at < firstReply.at)
+        try await release(1, in: f)
+        #expect(await firstTask.value == "output:1")
         #expect(try await send(ControlRequest(["JS", "js", "return window.hits"])!, to: p.script).reply == "output:1")
         #expect(try await send(ControlRequest(["JS", "js", "return 'again'"])!, to: p.script).reply == "output:again")
     }
@@ -646,21 +692,15 @@ import WebKit
         await load(in: f)
         let p = try ports(f)
         defer { withExtendedLifetime(p) {} }
-        let script = ControlRequest(["JS", "js", "await new Promise(r => setTimeout(r, 800))", "--timeout", "5000"])!
-        let status = ControlRequest(["JS", "status"])!
-        let scriptTask = Task.detached { () -> (reply: String, at: Instant) in
-            let reply = try MessagePortClient.send(script.payload, to: p.script, timeout: 10).get()
-            return (String(decoding: reply, as: UTF8.self), ContinuousClock.now)
-        }
-        // The script is running when the status arrives.
-        try await Task.sleep(for: .milliseconds(150))
-        let reply = try await send(status, to: p.main)
-        #expect(reply.reply.hasPrefix("output:"))
-        // The main port does not wait for the script: less than 300 ms, while the script runs for 800 ms.
-        #expect(reply.elapsed < .milliseconds(300))
-        let scriptReply = try await scriptTask.value
-        #expect(scriptReply.reply == "output:")
-        #expect(reply.at < scriptReply.at)
+        let scriptTask = Task { try await send(heldScript(1, timeout: 60_000), to: p.script) }
+        // The script is running when the status arrives, and it does not end before `release`: the main port
+        // does not wait for it.
+        try await waitUntilHeld(1, in: f)
+        #expect(try await send(ControlRequest(["JS", "status"])!, to: p.main).reply.hasPrefix("output:"))
+        let released = try await release(1, in: f)
+        let script = try await scriptTask.value
+        #expect(script.reply == "output:1")
+        #expect(script.at >= released)
     }
 
     @Test func oneETwelveSecondsOnTheClient() async throws {

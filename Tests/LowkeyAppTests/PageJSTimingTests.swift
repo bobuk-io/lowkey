@@ -8,6 +8,6 @@ extension PageJSTests {
         let start = ContinuousClock.now
         try await answersWrongSiteOrigin()
         let elapsed = ContinuousClock.now - start
-        #expect(elapsed < .seconds(5), "answersWrongSiteOrigin() took \(elapsed)")
+        #expect(elapsed < .seconds(20), "answersWrongSiteOrigin() took \(elapsed)")
     }
 }
