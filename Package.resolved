@@ -1,0 +1,15 @@
+{
+  "originHash" : "5a14c4959fb40fb60f089f67942ec45a39bdaffffa34deddad04186af9f2c8cd",
+  "pins" : [
+    {
+      "identity" : "bobukkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/bobuk-io/BobukKit.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "73be5fe1c9cbee99a5f75c78e6d02442161a0a2a"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -398,13 +398,38 @@ This isolates configuration/history, **not the default WebKit store**. Use rando
 site UUIDs, nonpersistent stores or a local mock page; never use real accounts for tests/screenshots.
 
 `Sources/LowkeyCore` is pure logic; `Sources/Lowkey` holds AppKit/WebKit/SwiftUI.
-The self-contained BobukKit package is in `Vendor/BobukKit`. Windows are `LowkeyWindow`,
-a BobukUI `ChromeWindow` that takes its `ChromeStyle` from lowkey's theme; the ⌘L prompt
-is a BobukUI `BobukPanel(kind: .prompt)`. Layout variants and the history list come from
+Windows are `LowkeyWindow`, a BobukUI `ChromeWindow` that takes its `ChromeStyle` from
+lowkey's theme; the ⌘L prompt is a BobukUI `BobukPanel(kind: .prompt)`. Layout variants and the history list come from
 BobukCore (`KeyboardLayoutSwap`, `RecentList`), and `lowkeyctl` talks to the app through
-BobukCore's `MessagePortServer`/`MessagePortClient`. Edit shared UI only in
-`~/GitHub/bobuk.io/BobukKit`, then run its `Scripts/sync.sh` and `--check` for all
-registered consumers. Release EXTRA_TESTS verifies snapshot hashes and tests the kit.
+BobukCore's `MessagePortServer`/`MessagePortClient`.
+
+### BobukKit
+
+The shared [BobukKit](https://github.com/bobuk-io/BobukKit) is a public SwiftPM dependency on
+its `main` branch. The tracked `Package.resolved` pins one exact revision for both the Swift
+package and the release scripts (`Scripts/release/` and the kit's entry points in `Scripts/`).
+No GitHub account or sibling checkout is needed.
+
+```sh
+Scripts/check.sh --locked           # swift build, swift test and the kit's tests at the pinned revision
+Scripts/check.sh                    # new cycle: pin the kit's current main, sync the scripts, then the same checks
+Scripts/update_bobukkit.sh --check  # read-only: lock, source, checkout and managed scripts
+Scripts/release/test_spm_consumer.sh   # offline contract test, under a minute
+Scripts/release/verify_spm_build.sh    # clean builds, all tests and a universal bundle; several minutes
+```
+
+Use `--locked` to repeat checks: reviews, packaging and releases build only the committed
+revision. A new cycle that moves the pin needs a new commit with `Package.resolved` and
+`Scripts/` together, after the checks pass.
+
+The component catalog and the recipes of the pinned revision are in
+`.build/checkouts/BobukKit/` (`README.md`, `AGENTS.md`, `COOKBOOK.md`) after
+`Scripts/check.sh --locked` or `swift package resolve`. Read them before adding windows, panels
+or controls. Never edit that checkout or the managed scripts: change shared code in the
+BobukKit repository, then start a new cycle here. For errors, see "Recovery" in
+[Scripts/release/README.md](Scripts/release/README.md).
+
+### Releases
 
 Releases use the shared kit in `Scripts/release/`, configured by `release.env` and
 `version.env`. A Release Ticket writes English notes in `docs/releases/v<version>.md`,

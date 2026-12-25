@@ -7,12 +7,13 @@
 - Native macOS browser: AppKit, WebKit, SwiftUI settings. Bundle identifier
   `io.bobuk.lowkey`; use `io.bobuk` for new identifiers.
 - Repository: `bobuk-io/lowkey`. Never publish browser profiles or website data.
-- Shared UI and infrastructure come from BobukKit (`Vendor/BobukKit`, read-only); read
-  `Vendor/BobukKit/README.md` and `Vendor/BobukKit/COOKBOOK.md` before adding windows, panels,
-  controls, hotkeys, file stores, processes or update code here, and follow the Project rules in
+- Shared UI and infrastructure come from BobukKit, a SwiftPM package pinned in `Package.resolved`;
+  read `README.md` and `COOKBOOK.md` in `.build/checkouts/BobukKit/` (read-only; there after
+  `Scripts/check.sh --locked`) before adding windows, panels, controls, hotkeys, file stores,
+  processes or update code here, and follow the Project rules in
   your Handoff (the root `AGENTS.md` of the bobuk-io workspace). The release kit in
-  `Scripts/release/` is a managed copy of BobukKit's `ReleaseKit`; never edit it here. A new kit
-  comes in with `Scripts/update_bobukkit.sh`.
+  `Scripts/release/` is a managed copy of BobukKit's `ReleaseKit` at the same revision; never edit
+  it here. A new kit comes in with `Scripts/check.sh`; repeat checks with `Scripts/check.sh --locked`.
 - lowkey windows are `LowkeyWindow` subclasses of BobukKit's `ChromeWindow`; their ⌘W goes
   through lowkey's menu (hide vs close for saved sites), so they keep `closesOnCommandW` off.
 - Never run `Scripts/run.sh` and never touch `/Applications/lowkey.app`: it replaces the

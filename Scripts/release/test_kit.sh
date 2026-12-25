@@ -9,6 +9,9 @@ set -euo pipefail
 KIT_SOURCE=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
+# The other test programs of the kit have their own folders; they run at the same time.
+OTHERS=(test_publish.sh test_install.sh test_spm_release.sh) OTHER_PIDS=()
+for other in "${OTHERS[@]}"; do bash "$KIT_SOURCE/$other" >"$TMP/$other.log" 2>&1 & OTHER_PIDS+=($!); done
 REAL_GIT=$(command -v git)
 export HOME="$TMP/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$TMP/gitconfig"
 export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
@@ -625,6 +628,8 @@ echo 'doctor tests passed.'
 
 [[ "$("$REAL_GIT" -C "$SENTINEL" rev-parse HEAD)" == "$SENTINEL_HEAD" \
   && -z "$("$REAL_GIT" -C "$SENTINEL" status --porcelain)" ]] || fail 'the inherited LANDING checkout was touched'
-bash "$KIT_SOURCE/test_publish.sh"
-bash "$KIT_SOURCE/test_install.sh"
+for index in "${!OTHERS[@]}"; do
+  wait "${OTHER_PIDS[$index]}" || { cat "$TMP/${OTHERS[$index]}.log" >&2; echo "FAIL: ${OTHERS[$index]}" >&2; exit 1; }
+  tail -1 "$TMP/${OTHERS[$index]}.log"
+done
 echo 'KIT_TESTS_PASSED'

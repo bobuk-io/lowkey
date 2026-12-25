@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "Lowkey",
     platforms: [.macOS(.v14)],
-    dependencies: [.package(path: "Vendor/BobukKit")],
+    dependencies: [.package(url: "https://github.com/bobuk-io/BobukKit.git", branch: "main")],
     targets: [
         // Pure logic: configuration, deep links, address input, history, link policy, themes. No AppKit.
         // BobukCore is Foundation-only (layout swap, recent list, message port).
