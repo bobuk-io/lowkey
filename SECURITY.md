@@ -77,8 +77,9 @@ if it is enabled. Include the version, macOS version and a minimal local reprodu
 Public binaries are Developer ID signed, notarized, stapled and checked with
 `Scripts/release/check_privacy.swift` before publication. Local source builds are
 ad-hoc signed unless a Developer ID identity is specified. There is no automatic
-updater or Homebrew cask; download updates from GitHub Releases and replace only
-the app. The product name is always lowercase: lowkey. The shared release kit
-in `Scripts/release/` runs local tests, prepares the universal ZIP and checksums,
-installs the verified app, then publishes it. Never publish signing keys, notary
-credentials, local profiles or the ignored `design/` directory.
+updater; update with `brew upgrade --cask bobuk-io/tap/lowkey`, or download the new
+release from GitHub Releases and replace only the app. The product name is always
+lowercase: lowkey. The shared release kit in `Scripts/release/` runs local tests,
+prepares the universal ZIP and checksums, installs the verified app, then publishes
+it. Never publish signing keys, notary credentials, local profiles or the ignored
+`design/` directory.
