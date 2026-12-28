@@ -10,6 +10,9 @@ import WebKit
     /// The last load or save problem, shown in Settings.
     @Published var problem: String?
 
+    /// After a saved change of the configuration.
+    var onUpdate: (@MainActor () -> Void)?
+
     let configURL: URL
     let historyURL: URL
 
@@ -45,6 +48,7 @@ import WebKit
             try new.save(to: configURL)
             config = new
             problem = nil
+            onUpdate?()
         } catch {
             problem = "Can’t save settings: \(error.localizedDescription)"
             return [problem!]
@@ -81,9 +85,22 @@ import WebKit
     private var settings: SettingsWindowController?
     private(set) var commandHeld = false
 
+    /// The address prompt, once there is one; it shows its result again after each change of a window or a site.
+    weak var addressPanel: AddressPanel?
+
+    /// Website data of new windows. Tests use nonpersistent stores.
+    var ordinaryDataStore: @MainActor () -> WKWebsiteDataStore = { .default() }
+    var savedDataStore: @MainActor (UUID) -> WKWebsiteDataStore = { WKWebsiteDataStore(forIdentifier: $0) }
+    /// Puts a window on the screen. Tests keep their windows hidden.
+    var bringForward: @MainActor (NSWindow, _ activating: Bool) -> Void = { window, activating in
+        window.makeKeyAndOrderFront(nil)
+        if activating { NSApp.activate() }
+    }
+
     init(store: Store? = nil) {
         self.store = store ?? Store()
         ThemeCenter.shared.appearance = self.store.config.appearance
+        self.store.onUpdate = { [weak self] in self?.addressContextChanged() }
     }
 
     var allBrowsers: [BrowserWindowController] { Array(siteWindows.values) + ordinaryWindows }
@@ -242,7 +259,7 @@ import WebKit
         }
         guard let url = site.url else { return nil }
         let controller = BrowserWindowController(kind: .saved(site.id), startURL: url,
-                                                 dataStore: WKWebsiteDataStore(forIdentifier: site.id), app: self)
+                                                 dataStore: savedDataStore(site.id), app: self)
         register(controller)
         controller.load(url)
         controller.show()
@@ -254,7 +271,10 @@ import WebKit
         guard case .saved(let id) = controller.kind else { return }
         siteWindows[id] = controller
         controller.updateCloseGlyph(commandHeld: commandHeld)
+        addressContextChanged()
     }
+
+    private func addressContextChanged() { addressPanel?.contextDidChange() }
 
     /// A setting of a site changed: each open site window gets or loses the registration of its frames.
     func siteSettingsDidChange() {
@@ -264,13 +284,15 @@ import WebKit
     }
 
     func openOrdinary(_ url: URL, near window: NSWindow? = nil) {
-        let controller = BrowserWindowController(kind: .ordinary, startURL: url, dataStore: .default(), app: self)
+        let controller = BrowserWindowController(kind: .ordinary, startURL: url, dataStore: ordinaryDataStore(), app: self)
         ordinaryWindows.append(controller)
+        addressContextChanged()
         controller.load(url)
         controller.show()
     }
 
     func windowDidClose(_ controller: WebWindowController) {
+        defer { addressContextChanged() }
         guard let browser = controller as? BrowserWindowController else { return }
         if case .saved(let id) = browser.kind, siteWindows[id] === browser { siteWindows[id] = nil }
         ordinaryWindows.removeAll { $0 === browser }
@@ -300,39 +322,44 @@ import WebKit
                     inCurrentProfile: inCurrentProfile)
     }
 
+    /// What the prompt works on now, for `AddressOutcome`.
+    func addressContext(target: WebWindowController?, inCurrentProfile: Bool) -> AddressContext {
+        let target = target.flatMap { $0.isClosed || $0.window == nil ? nil : $0 }
+        return AddressContext(mode: inCurrentProfile
+                                ? .currentProfile(target?.profile)
+                                : .location(ordinaryTarget: (target as? BrowserWindowController)?.kind == .ordinary),
+                              openSites: Set(siteWindows.keys))
+    }
+
+    /// The result of `submit` with the same arguments.
+    func addressOutcome(_ text: String, target: WebWindowController?, newWindow: Bool,
+                        inCurrentProfile: Bool = false) -> AddressOutcome {
+        AddressOutcome(text, newWindow: newWindow,
+                       context: addressContext(target: target, inCurrentProfile: inCurrentProfile),
+                       sites: store.config.sites)
+    }
+
     /// Opens what the user typed. Returns an error message to show in the prompt.
     func submit(_ text: String, target: WebWindowController?, newWindow: Bool,
                 inCurrentProfile: Bool = false) -> String? {
-        let resolved = AddressResolver.resolve(text, sites: store.config.sites)
-        if inCurrentProfile {
-            guard let target, target.window != nil else { return "The profile window is no longer open." }
-            let url: URL?
-            switch resolved {
-            case .site(let site): url = site.url
-            case .url(let address): url = address
-            case .invalid: url = nil
-            }
-            guard let url else { return "Enter a site alias or a web address." }
-            store.record(url.absoluteString)
-            target.loadInCurrentProfile(url)
-            target.window?.makeKeyAndOrderFront(nil)
-            return nil
-        }
-        switch resolved {
-        case .site(let site):
+        switch addressOutcome(text, target: target, newWindow: newWindow, inCurrentProfile: inCurrentProfile) {
+        case .showSite(let site), .openSite(let site):
             store.record(site.alias)
             openSite(site)
-        case .url(let url):
+        case .replacePage(let url):
             store.record(url.absoluteString)
+            target?.load(url)
+            (target as? BrowserWindowController)?.show()
+        case .newWindow(let url):
             // A typed address never replaces a saved site; it gets an ordinary window.
-            if !newWindow, let target = target as? BrowserWindowController, target.kind == .ordinary {
-                target.load(url)
-                target.show()
-            } else {
-                openOrdinary(url, near: target?.window)
-            }
-        case .invalid:
-            return "“\(text.trimmingCharacters(in: .whitespaces))” is not a site alias or a web address."
+            store.record(url.absoluteString)
+            openOrdinary(url, near: target?.window)
+        case .loadHere(let url, _):
+            store.record(url.absoluteString)
+            target?.loadInCurrentProfile(url)
+            if let window = target?.window { bringForward(window, false) }
+        case .failure(let failure):
+            return failure.message
         }
         return nil
     }

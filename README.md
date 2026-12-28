@@ -56,9 +56,22 @@ Drag it to move the window; resize normally. View or ⌃⌘F enters system fulls
 never clears its cookies. The site's cross turns into a Q while ⌘ is held;
 ordinary windows show Q by default.
 
-An alias activates its saved window. A raw URL entered with ⌘L in a saved-site
-window opens a new ordinary window. In an ordinary window it replaces that page;
-⌘Return requests a new ordinary window.
+The footer of the prompt says what Return will do and which profile the page will
+use, before you press it. It follows the text, the selected suggestion and the windows:
+
+| Prompt | Entry | Return | ⌘Return | Profile |
+| --- | --- | --- | --- | --- |
+| ⌘L | Alias | Shows the site's open window, or opens it | The same | The site's |
+| ⌘L in an ordinary window | URL | Replaces this page | Opens a new ordinary window | Shared ordinary |
+| ⌘L in a saved-site window or with no window | URL | Opens a new ordinary window | The same | Shared ordinary |
+| ⌘⇧L | URL or alias | Loads the address in this window | The same | This window's |
+
+A saved profile has the title of its site, or its alias when there is no title. Sites with
+the same title also show their alias: `profile “Mail (work)”`. The address never names the
+profile, because two profiles can share one domain. Windows opened by address use one
+`shared ordinary profile`. When nothing can open, the footer says why. When Return and
+⌘Return do the same, they share one line. VoiceOver speaks the result as you type or
+select a suggestion.
 
 **⌘⇧L — Open Location in This Profile…** instead loads a URL or the resolved
 address of an alias into the exact current web view, preserving its profile,
@@ -77,7 +90,8 @@ Once you type, suggestions come from aliases and the last
 keyboard-layout variants also match: `рф` can find `HA`. Original-spelling matches
 come first; valid typed URLs and the field text are never silently rewritten.
 
-Use arrows and Return to choose. Hover a history entry and click × to forget it;
+Use arrows and Return to choose; text that is neither an alias nor an address uses the first
+suggestion. Hover a history entry and click × to forget it;
 entering it again restores it as newest. Remove aliases in Settings, not history.
 The picker uses shared BobukKit rows, equal-width centered badges, a rounded frame
 and wrapping shortcut hints. Its colors follow the current window's theme.

@@ -30,6 +30,10 @@ enum WindowKind: Equatable {
     unowned let app: AppController
     var chrome: LowkeyWindow { window as! LowkeyWindow }
     var popups: [PopupWindowController] = []
+    /// Whose website data `webView` uses.
+    let profile: WindowProfile
+    /// Set for good when the window starts to close, before the controller itself goes away.
+    private(set) var isClosed = false
     /// The address that failed to load, so ⌘R retries it rather than the error page.
     var failedURL: URL?
     /// One explicit location from ⌘⇧L, not a permanent change to the site's link policy.
@@ -38,8 +42,9 @@ enum WindowKind: Equatable {
     private var pageColorReady = false
     private var pageAppearanceTask: Task<Void, Never>?
 
-    init(window: LowkeyWindow, webView: LowkeyWebView, app: AppController) {
+    init(window: LowkeyWindow, webView: LowkeyWebView, profile: WindowProfile, app: AppController) {
         self.webView = webView
+        self.profile = profile
         self.app = app
         super.init(window: window)
         window.delegate = self
@@ -178,6 +183,11 @@ enum WindowKind: Equatable {
         popups.removeAll()
         pageAppearanceTask?.cancel()
         webView.stopLoading()
+        didClose()
+    }
+
+    func didClose() {
+        isClosed = true
         app.windowDidClose(self)
     }
 
@@ -400,7 +410,8 @@ enum WindowKind: Equatable {
         window.minSize = NSSize(width: 360, height: 240)
         let webView = WebKitSupport.makeWebView(configuration: WebKitSupport.configuration(dataStore: dataStore,
                                                                                            frameRegistration: registration))
-        super.init(window: window, webView: webView, app: app)
+        let profile: WindowProfile = if case .saved(let id) = kind { .saved(id) } else { .ordinary }
+        super.init(window: window, webView: webView, profile: profile, app: app)
         setFrameRegistration(registration)
 
         backButton.onPress = { [weak self] _ in self?.webView.goBack() }
@@ -449,9 +460,8 @@ enum WindowKind: Equatable {
     }
 
     func show() {
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        guard let window else { return }
+        app.bringForward(window, true)
     }
 
     func goToStart() { load(startURL) }
@@ -612,7 +622,7 @@ enum WindowKind: Equatable {
             originBar.trailingAnchor.constraint(equalTo: window.body.trailingAnchor),
             originBar.heightAnchor.constraint(equalToConstant: 22),
         ])
-        super.init(window: window, webView: webView, app: app)
+        super.init(window: window, webView: webView, profile: owner.profile, app: app)
         // Re-pin the web view below the origin bar.
         webView.removeFromSuperview()
         webView.pinEdges(to: window.body, top: originBar.bottomAnchor)
@@ -631,7 +641,7 @@ enum WindowKind: Equatable {
         } else {
             window.center()
         }
-        window.makeKeyAndOrderFront(nil)
+        app.bringForward(window, false)
     }
 
     override func updateChrome() {
@@ -661,6 +671,7 @@ enum WindowKind: Equatable {
         webView.stopLoading()
         if let parent = window?.parent { parent.removeChildWindow(window!) }
         opener?.popupClosed(self)
+        didClose()
     }
 }
 
