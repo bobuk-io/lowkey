@@ -1,5 +1,6 @@
 import AppKit
 import BobukCore
+import BobukUI
 import LowkeyCore
 
 /// lowkey's unified log (subsystem: the bundle identifier).
@@ -17,7 +18,7 @@ enum Log {
         controller = AppController()
         controlPort = ControlPort(controller: controller)
         if controlPort == nil { Log.app.error("local control port unavailable") }
-        NSApp.mainMenu = makeMainMenu()
+        makeMainMenu().install()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -100,81 +101,35 @@ enum Log {
 
     // MARK: Menu
 
-    private func makeMainMenu() -> NSMenu {
-        let main = NSMenu()
-
-        let app = submenu(in: main, title: "lowkey")
-        app.addItem(withTitle: "About lowkey", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(.separator())
-        app.addItem(item("Settings…", #selector(showSettings(_:)), ",", target: self))
-        app.addItem(.separator())
-        let services = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
-        services.submenu = NSMenu(title: "Services")
-        NSApp.servicesMenu = services.submenu
-        app.addItem(services)
-        app.addItem(.separator())
-        app.addItem(item("Hide lowkey", #selector(NSApplication.hide(_:)), "h"))
-        app.addItem(item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]))
-        app.addItem(item("Show All", #selector(NSApplication.unhideAllApplications(_:)), ""))
-        app.addItem(.separator())
-        app.addItem(item("Quit lowkey", #selector(NSApplication.terminate(_:)), "q"))
-
-        let file = submenu(in: main, title: "File")
-        file.addItem(item("New Window…", #selector(newWindow(_:)), "n", target: self))
-        file.addItem(item("Open Location…", #selector(openLocation(_:)), "l", target: self))
-        file.addItem(item("Open Location in This Profile…", #selector(openInProfile(_:)), "l", [.command, .shift], target: self))
-        file.addItem(.separator())
-        file.addItem(item("Hide Window", #selector(LowkeyActions.lowkeyCloseWindow(_:)), "w"))
-        file.addItem(item("Close Site", #selector(LowkeyActions.lowkeyCloseSite(_:)), "w", [.command, .shift]))
-
-        let edit = submenu(in: main, title: "Edit")
-        edit.addItem(item("Undo", Selector(("undo:")), "z"))
-        edit.addItem(item("Redo", Selector(("redo:")), "z", [.command, .shift]))
-        edit.addItem(.separator())
-        edit.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
-        edit.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
-        edit.addItem(item("Paste", #selector(NSText.paste(_:)), "v"))
-        edit.addItem(item("Paste and Match Style", #selector(NSTextView.pasteAsPlainText(_:)), "v", [.command, .option, .shift]))
-        edit.addItem(item("Delete", #selector(NSText.delete(_:)), ""))
-        edit.addItem(item("Select All", #selector(NSText.selectAll(_:)), "a"))
-
-        let view = submenu(in: main, title: "View")
-        view.addItem(item("Reload Page", #selector(LowkeyActions.lowkeyReload(_:)), "r"))
-        view.addItem(item("Save as PDF…", #selector(LowkeyActions.lowkeySavePDF(_:)), "s", [.command, .shift]))
-        view.addItem(.separator())
-        view.addItem(item("Back", #selector(LowkeyActions.lowkeyBack(_:)), "["))
-        view.addItem(item("Forward", #selector(LowkeyActions.lowkeyForward(_:)), "]"))
-        view.addItem(item("Start Page", #selector(LowkeyActions.lowkeyStart(_:)), "h", [.command, .shift]))
-        view.addItem(.separator())
-        view.addItem(item("Actual Size", #selector(LowkeyActions.lowkeyActualSize(_:)), "0"))
-        view.addItem(item("Zoom In", #selector(LowkeyActions.lowkeyZoomIn(_:)), "="))
-        view.addItem(item("Zoom Out", #selector(LowkeyActions.lowkeyZoomOut(_:)), "-"))
-        view.addItem(.separator())
-        view.addItem(item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]))
-
-        let window = submenu(in: main, title: "Window")
-        window.addItem(item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"))
-        window.addItem(item("Zoom", #selector(NSWindow.performZoom(_:)), ""))
+    private func makeMainMenu() -> MainMenu {
+        let menu = MainMenu(app: "lowkey", target: self, settings: #selector(showSettings(_:)))
+        menu.file {
+            $0.item("New Window…", #selector(newWindow(_:)), "n")
+            $0.item("Open Location…", #selector(openLocation(_:)), "l")
+            $0.item("Open Location in This Profile…", #selector(openInProfile(_:)), "l", [.command, .shift])
+            $0.line()
+            $0.pass("Hide Window", #selector(LowkeyActions.lowkeyCloseWindow(_:)), "w")
+            $0.pass("Close Site", #selector(LowkeyActions.lowkeyCloseSite(_:)), "w", [.command, .shift])
+        }
+        menu.edit()
+        menu.view {
+            $0.pass("Reload Page", #selector(LowkeyActions.lowkeyReload(_:)), "r")
+            $0.pass("Save as PDF…", #selector(LowkeyActions.lowkeySavePDF(_:)), "s", [.command, .shift])
+            $0.line()
+            $0.pass("Back", #selector(LowkeyActions.lowkeyBack(_:)), "[")
+            $0.pass("Forward", #selector(LowkeyActions.lowkeyForward(_:)), "]")
+            $0.pass("Start Page", #selector(LowkeyActions.lowkeyStart(_:)), "h", [.command, .shift])
+            $0.line()
+            $0.pass("Actual Size", #selector(LowkeyActions.lowkeyActualSize(_:)), "0")
+            $0.pass("Zoom In", #selector(LowkeyActions.lowkeyZoomIn(_:)), "=")
+            $0.pass("Zoom Out", #selector(LowkeyActions.lowkeyZoomOut(_:)), "-")
+            $0.line()
+            $0.pass("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
+        }
+        let window = menu.window()
+        window.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
         window.addItem(.separator())
-        window.addItem(item("Bring All to Front", #selector(NSApplication.arrangeInFront(_:)), ""))
-        NSApp.windowsMenu = window
-
-        return main
-    }
-
-    private func submenu(in main: NSMenu, title: String) -> NSMenu {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        let menu = NSMenu(title: title)
-        item.submenu = menu
-        main.addItem(item)
+        window.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         return menu
-    }
-
-    private func item(_ title: String, _ action: Selector, _ key: String,
-                      _ modifiers: NSEvent.ModifierFlags = [.command], target: AnyObject? = nil) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        item.keyEquivalentModifierMask = modifiers
-        item.target = target
-        return item
     }
 }
