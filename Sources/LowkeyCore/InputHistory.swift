@@ -35,6 +35,8 @@ public struct InputHistory: Codable, Equatable, Sendable {
         try container.encode(entries, forKey: .entries)
     }
 
+    // Not `JSONFileStore`, for the reasons at `Config.load`; the history also has its own one-line format, and
+    // a file that cannot be read is an empty history.
     public static func load(from url: URL) -> InputHistory {
         guard let data = try? Data(contentsOf: url),
               let entries = try? JSONDecoder().decode([String].self, from: data) else { return InputHistory() }

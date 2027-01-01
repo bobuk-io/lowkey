@@ -424,40 +424,27 @@ private struct GeneralPane: View {
     }
 }
 
-@MainActor final class SettingsWindowController: NSWindowController, NSWindowDelegate {
-    private let model: SettingsModel
-    private var themeObserver: NSObjectProtocol?
-
+/// BobukKit's `HostedWindowController` with lowkey's window. The model, the content and its state stay
+/// after a close, so Settings opens again as the person left it.
+@MainActor final class SettingsWindowController: HostedWindowController {
     init(app: AppController) {
-        model = SettingsModel(app: app)
-        let window = LowkeyWindow(contentRect: NSRect(x: 0, y: 0, width: 712, height: 586), resizable: false)
-        window.title = "lowkey Settings"
-        window.setContent(SettingsView(model: model, store: app.store))
-        super.init(window: window)
-        window.delegate = self
-        window.closeButton.label = "Close · ⌘W"
-        window.closeButton.glyph = .terminate
-        window.closeButton.onPress = { [weak self] _ in self?.close() }
-        window.setFrameAutosaveName("LowkeySettings")
-        if !window.setFrameUsingName("LowkeySettings") { window.center() }
-        applyTheme()
-        themeObserver = NotificationCenter.default.addObserver(forName: ThemeCenter.didChange, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.applyTheme() }
-        }
+        let model = SettingsModel(app: app)
+        let store = app.store
+        super.init(frameName: "LowkeySettings", releasesContentOnClose: false, window: {
+            let window = LowkeyWindow(contentRect: NSRect(x: 0, y: 0, width: 712, height: 586), resizable: false)
+            window.title = "lowkey Settings"
+            window.closeButton.glyph = .terminate
+            window.appearance = ThemeCenter.shared.windowAppearance
+            return window
+        }, content: { ChromeWindow.hosting(SettingsView(model: model, store: store)) })
+        // Posted on the main thread by ThemeCenter.
+        NotificationCenter.default.addObserver(self, selector: #selector(themeDidChange),
+                                               name: ThemeCenter.didChange, object: nil)
     }
 
-    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    @objc private func themeDidChange() { window?.appearance = ThemeCenter.shared.windowAppearance }
 
-    private func applyTheme() {
-        window?.appearance = ThemeCenter.shared.windowAppearance
-    }
-
-    func show() {
-        showWindow(nil)
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
-    }
-
+    // The File menu reaches the controller as the delegate of its window.
     @objc func lowkeyCloseWindow(_ sender: Any?) { close() }
     @objc func lowkeyCloseSite(_ sender: Any?) { close() }
 }

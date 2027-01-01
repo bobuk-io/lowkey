@@ -5,6 +5,21 @@ import Testing
 private let ha = Site(alias: "HA", title: "Home Assistant", startURL: "https://homeassistant.local",
                       extraOrigins: ["*.nabu.casa", "http://ha.lan:8123"])
 
+/// A folder of made-up files. `body` may take the permissions away; they come back before the removal.
+private func withFolder(_ body: (URL) throws -> Void) throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "lowkey-files-\(UUID())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer {
+        setPermissions(0o700, folder)
+        try? FileManager.default.removeItem(at: folder)
+    }
+    try body(folder)
+}
+
+private func setPermissions(_ mode: Int, _ url: URL) {
+    try? FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+}
+
 @Suite struct DeepLinkTests {
     @Test func parsesSiteCommands() throws {
         #expect(try DeepLink.parse(URL(string: "lowkey://HA/open")!).get() == .site(alias: "HA", command: .open))
@@ -90,6 +105,36 @@ private let ha = Site(alias: "HA", title: "Home Assistant", startURL: "https://h
         let coded = try JSONEncoder().encode(InputHistory(entries: ["b.com"]))
         #expect(String(decoding: coded, as: UTF8.self) == #"{"entries":["b.com"]}"#)
         #expect(try JSONDecoder().decode(InputHistory.self, from: coded) == InputHistory(entries: ["b.com"]))
+        // A file of an older version keeps its order through a change, without repeats and above the limit.
+        let old = ["B.com", "https://a.example/x", "b.com"] + (0..<1005).map { "site\($0).com" }
+        try JSONEncoder().encode(old).write(to: url)
+        var history = InputHistory.load(from: url)
+        #expect(history.entries == ["B.com", "https://a.example/x"] + (0..<998).map { "site\($0).com" })
+        history.record("new.com")
+        try history.save(to: url)
+        #expect(InputHistory.load(from: url) == history)
+        #expect(InputHistory.load(from: url).entries.prefix(3) == ["new.com", "B.com", "https://a.example/x"])
+    }
+
+    @Test func badFilesGiveAnEmptyHistory() throws {
+        try withFolder { folder in
+            let url = folder.appending(path: "history.json")
+            #expect(InputHistory.load(from: url).entries.isEmpty)
+            for text in ["[\"a.com\"", #"{"entries":["a.com"]}"#] { // The second is the Codable form, never the file's.
+                try Data(text.utf8).write(to: url)
+                #expect(InputHistory.load(from: url).entries.isEmpty)
+                #expect(try String(contentsOf: url, encoding: .utf8) == text) // Loading changes nothing.
+            }
+            // The next entry replaces a bad file; no copy stays beside it.
+            try InputHistory(entries: ["b.com"]).save(to: url)
+            #expect(try String(contentsOf: url, encoding: .utf8) == #"["b.com"]"#)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["history.json"])
+            setPermissions(0o500, folder)
+            #expect(throws: (any Error).self) { try InputHistory(entries: ["c.com"]).save(to: url) }
+            #expect(InputHistory.load(from: url).entries == ["b.com"])
+            setPermissions(0o000, url)
+            #expect(InputHistory.load(from: url).entries.isEmpty)
+        }
     }
 }
 
@@ -187,6 +232,55 @@ private let ha = Site(alias: "HA", title: "Home Assistant", startURL: "https://h
         let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
         #expect(config.site(alias: "ha")?.externalLinks == .defaultBrowser)
         #expect(config.appearance.mode == .tint)
+        // The same file of an older version keeps its values through a load and a save.
+        try withFolder { folder in
+            let url = folder.appending(path: "config.json")
+            try Data(json.utf8).write(to: url)
+            let loaded = try Config.load(from: url)
+            try loaded.save(to: url)
+            #expect(try Config.load(from: url) == loaded)
+            #expect(loaded.sites.map(\.alias) == ["HA"])
+            #expect(loaded.sites.map(\.startURL) == ["https://homeassistant.local"])
+        }
+    }
+
+    @Test func badFilesThrowAndStayUntilTheNextSave() throws {
+        try withFolder { folder in
+            let url = folder.appending(path: "lowkey/config.json")
+            #expect(try Config.load(from: url) == Config())
+            #expect(!FileManager.default.fileExists(atPath: url.path)) // Loading writes no defaults.
+            let config = Config(sites: [ha])
+            try config.save(to: url) // Makes the folder.
+            let bad = #"{"sites":["#
+            try Data(bad.utf8).write(to: url)
+            #expect(throws: (any Error).self) { try Config.load(from: url) }
+            #expect(try String(contentsOf: url, encoding: .utf8) == bad)
+            try config.save(to: url)
+            #expect(try Config.load(from: url) == config)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path) == ["config.json"])
+            // A linked folder, as dotfiles have it, is written through.
+            let link = folder.appending(path: "linked")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url.deletingLastPathComponent())
+            try Config().save(to: link.appending(path: "config.json"))
+            #expect(try Config.load(from: url) == Config())
+            setPermissions(0o500, url.deletingLastPathComponent())
+            #expect(throws: (any Error).self) { try config.save(to: url) }
+            #expect(try Config.load(from: url) == Config())
+            setPermissions(0o000, url)
+            #expect(throws: (any Error).self) { try Config.load(from: url) }
+            setPermissions(0o700, url.deletingLastPathComponent())
+        }
+    }
+
+    @Test(arguments: [
+        ([:], "/Users/demo/.config/lowkey/config.json", "/Users/demo/Library/Application Support/Lowkey/history.json"),
+        (["LOWKEY_CONFIG": ""], "/Users/demo/.config/lowkey/config.json", "/Users/demo/Library/Application Support/Lowkey/history.json"),
+        (["LOWKEY_CONFIG": "/tmp/x.json"], "/tmp/x.json", "/tmp/x.json.history.json"),
+        (["LOWKEY_CONFIG": "~/x.json"], NSHomeDirectory() + "/x.json", NSHomeDirectory() + "/x.json.history.json"),
+    ]) func filesKeepTheirPlaces(environment: [String: String], config: String, history: String) {
+        let paths = AppPaths.lowkey(environment: environment, home: URL(fileURLWithPath: "/Users/demo"))
+        #expect(paths.config.path == config)
+        #expect(paths.dataFile("history.json").path == history)
     }
 
     @Test func roundTripsThroughFile() throws {

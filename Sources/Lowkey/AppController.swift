@@ -17,19 +17,9 @@ import WebKit
     let historyURL: URL
 
     init(configURL customConfigURL: URL? = nil) {
-        let environment = ProcessInfo.processInfo.environment
-        if let customConfigURL {
-            configURL = customConfigURL
-            historyURL = URL(fileURLWithPath: customConfigURL.path + ".history.json")
-        } else if let path = environment["LOWKEY_CONFIG"], !path.isEmpty {
-            configURL = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-            historyURL = URL(fileURLWithPath: configURL.path + ".history.json")
-        } else {
-            let home = FileManager.default.homeDirectoryForCurrentUser
-            configURL = home.appending(path: ".config/lowkey/config.json")
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            historyURL = support.appending(path: "Lowkey/history.json")
-        }
+        let paths = customConfigURL.map { AppPaths.lowkey(environment: ["LOWKEY_CONFIG": $0.path]) } ?? .lowkey()
+        configURL = paths.config
+        historyURL = paths.dataFile("history.json")
         do {
             config = try Config.load(from: configURL)
         } catch {

@@ -63,16 +63,51 @@ import BobukUI
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let app = AppController(store: Store(configURL: root.appendingPathComponent("config.json")))
-        let controller = SettingsWindowController(app: app)
+        let saved = ThemeCenter.shared.appearance
+        defer { ThemeCenter.shared.appearance = saved }
+        NSWindow.removeFrame(usingName: "LowkeySettings")
         defer { NSWindow.removeFrame(usingName: "LowkeySettings") }
-        let window = try #require(controller.window as? LowkeyWindow)
+        let controller = SettingsWindowController(app: app)
+        let window = try #require(controller.prepare() as? LowkeyWindow)
         defer { window.close() }
+        #expect(window.frame.size == NSSize(width: 712, height: 586))
+        #expect(window.frameAutosaveName == "LowkeySettings")
         #expect(!window.styleMask.contains(.resizable))
         #expect(!window.collectionBehavior.contains(.fullScreenPrimary))
         #expect(!window.closesOnCommandW)
         #expect(window.closeButton.glyph == .terminate)
         #expect(window.closeButton.label == "Close · ⌘W")
         #expect(window.title == "lowkey Settings")
+
+        // The window and the state of its content stay after a close and follow the theme meanwhile.
+        let content = try #require(window.body.subviews.first)
+        ThemeCenter.shared.appearance.mode = .light
+        controller.close()
+        ThemeCenter.shared.appearance.mode = .dark
+        #expect(controller.prepare() === window)
+        #expect(window.body.subviews == [content])
+        #expect(window.appearance?.name == .darkAqua)
+        ThemeCenter.shared.appearance.mode = .system
+        #expect(window.appearance == nil)
+
+        // The next start restores the place. Both File commands, sent as the menu sends them, and the cross close.
+        let origin = NSPoint(x: window.frame.minX + 24, y: window.frame.minY - 16)
+        window.setFrameOrigin(origin)
+        window.saveFrame(usingName: "LowkeySettings")
+        let ways: [(LowkeyWindow) -> Void] = [
+            { $0.tryToPerform(#selector(LowkeyActions.lowkeyCloseWindow(_:)), with: nil) },
+            { $0.tryToPerform(#selector(LowkeyActions.lowkeyCloseSite(_:)), with: nil) },
+            { $0.closeButton.onPress?([]) },
+        ]
+        for (index, close) in ways.enumerated() {
+            let next = SettingsWindowController(app: app)
+            let window = try #require(next.prepare() as? LowkeyWindow)
+            #expect(window.frame == NSRect(origin: origin, size: NSSize(width: 712, height: 586)))
+            var closed = false
+            next.onClose = { closed = true }
+            close(window)
+            #expect(closed, "way \(index)")
+        }
     }
 
     @Test func pdfButtonSitsBetweenBackAndForwardWhenTurnedOn() throws {
@@ -136,6 +171,24 @@ import BobukUI
             window.accentBar.progress = 0.4
             window.closeButton.glyph = .terminate
             try render(window, "lowkey-window-tint.png")
+        }
+        // The whole Settings window on a made-up site.
+        for mode in [ThemeMode.light, .dark] {
+            let saved = ThemeCenter.shared.appearance
+            defer { ThemeCenter.shared.appearance = saved }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let config = root.appendingPathComponent("config.json")
+            try Config(sites: [Site(alias: "DEMO", title: "Field Notes", startURL: "https://demo.example", extraOrigins: ["*.demo.example"])],
+                       appearance: AppearanceConfig(mode: mode)).save(to: config)
+            let app = AppController(store: Store(configURL: config))
+            let controller = SettingsWindowController(app: app)
+            defer { NSWindow.removeFrame(usingName: "LowkeySettings") }
+            let window = try #require(controller.prepare() as? LowkeyWindow)
+            defer { window.close() }
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+            try render(window, "lowkey-settings-\(mode.rawValue).png")
         }
         do {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

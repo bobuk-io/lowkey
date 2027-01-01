@@ -1,3 +1,4 @@
+import BobukCore
 import Foundation
 
 /// Where a link that leaves a saved site opens.
@@ -170,6 +171,9 @@ public struct Config: Codable, Equatable, Sendable {
         return result
     }
 
+    // Not BobukKit's `JSONFileStore`: a file that does not decode stays as it is until the next change of a
+    // setting replaces it, and a configuration in a linked folder (dotfiles) can be saved. `JSONFileStore`
+    // refuses that write or moves the file aside, and refuses symbolic links.
     public static func load(from url: URL) throws -> Config {
         guard FileManager.default.fileExists(atPath: url.path) else { return Config() }
         return try JSONDecoder().decode(Config.self, from: Data(contentsOf: url))
@@ -180,5 +184,15 @@ public struct Config: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(self).write(to: url, options: .atomic)
+    }
+}
+
+extension AppPaths {
+    /// lowkey's files: `~/.config/lowkey/config.json` and `~/Library/Application Support/Lowkey/history.json`.
+    /// `LOWKEY_CONFIG=/tmp/x.json` moves both (history: `/tmp/x.json.history.json`).
+    public static func lowkey(environment: [String: String] = ProcessInfo.processInfo.environment,
+                              home: URL = FileManager.default.homeDirectoryForCurrentUser) -> AppPaths {
+        AppPaths(supportFolder: "Lowkey", configFolder: "lowkey", overrideVariable: "LOWKEY_CONFIG",
+                 environment: environment, home: home)
     }
 }
